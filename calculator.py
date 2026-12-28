@@ -1,5 +1,8 @@
 """AI scientific calculator prototype (Windows, Python 3.8+, no extra packages)."""
 import ast
+import base64
+import ctypes
+import io
 import json
 import math
 import operator
@@ -8,6 +11,8 @@ import queue
 import re
 import socket
 import stat
+import struct
+import tempfile
 import textwrap
 import threading
 import time
@@ -16,6 +21,7 @@ from tkinter import messagebox
 import urllib.error
 import urllib.parse
 import urllib.request
+import wave
 
 COLS, ROWS = 24, 8  # mimics a small OLED screen
 DEFAULT_MODEL = "gemini-3.5-flash-lite"
@@ -314,10 +320,119 @@ def _parse_http_error(err, api_key):
     return sanitize_secret("\n".join(parts), api_key)
 
 
-def _call_gemini(question, key, active_model, timeout=60):
-    """Send a single generateContent request. Returns (ok, text, http_code)."""
+class _MicRecorder:
+    """Zero-dependency Windows microphone recorder using winmm.dll MCI."""
+    _ALIAS = "calc_mic"
+    _MAX_BYTES = 15 * 1024 * 1024  # keep inline payload under Gemini API limit
+
+    def __init__(self):
+        self.recording = False
+        self._winmm = None
+        if os.name == "nt":
+            try:
+                self._winmm = ctypes.windll.winmm
+            except Exception:
+                self._winmm = None
+
+    @property
+    def supported(self):
+        return self._winmm is not None
+
+    def _mci(self, command):
+        buf = ctypes.create_unicode_buffer(256)
+        err = self._winmm.mciSendStringW(command, buf, len(buf) - 1, None)
+        return err, buf.value
+
+    def _mci_error(self, code):
+        buf = ctypes.create_unicode_buffer(256)
+        self._winmm.mciGetErrorStringW(code, buf, len(buf) - 1)
+        return buf.value.strip() or f"MCI error {code}"
+
+    def start(self):
+        if not self.supported:
+            return False, "Microphone recording requires Windows."
+        self.cancel()
+        code, _ = self._mci(f"open new Type waveaudio Alias {self._ALIAS}")
+        if code:
+            return False, f"Mic open failed: {self._mci_error(code)}"
+        # Prefer compact 16 kHz mono 16-bit PCM; ignore if driver rejects custom format.
+        self._mci(
+            f"set {self._ALIAS} bitspersample 16 channels 1 "
+            "samplespersec 16000 bytespersec 32000 alignment 2 time format ms"
+        )
+        code, _ = self._mci(f"record {self._ALIAS}")
+        if code:
+            self._mci(f"close {self._ALIAS}")
+            return False, f"Mic record failed: {self._mci_error(code)}"
+        self.recording = True
+        return True, ""
+
+    def stop_and_read(self):
+        if not self.recording:
+            return False, "Not currently recording."
+        self.recording = False
+        fd, tmp_path = tempfile.mkstemp(prefix="calc_mic_", suffix=".wav")
+        os.close(fd)
+        try:
+            self._mci(f"stop {self._ALIAS}")
+            code, _ = self._mci(f'save {self._ALIAS} "{tmp_path}"')
+            self._mci(f"close {self._ALIAS}")
+            if code:
+                return False, f"Mic save failed: {self._mci_error(code)}"
+            with open(tmp_path, "rb") as fh:
+                data = fh.read()
+        except OSError as exc:
+            return False, f"Audio read failed: {exc}"
+        finally:
+            try:
+                if os.path.exists(tmp_path):
+                    os.remove(tmp_path)
+            except OSError:
+                pass
+        if len(data) < 200:
+            return False, "No audio recorded. Check your microphone."
+        if len(data) > self._MAX_BYTES:
+            return False, "Recording too long. Please keep questions shorter."
+        return True, data
+
+    def cancel(self):
+        if self._winmm is not None:
+            try:
+                self._mci(f"stop {self._ALIAS}")
+                self._mci(f"close {self._ALIAS}")
+            except Exception:
+                pass
+        self.recording = False
+
+
+def _call_gemini(question, key, active_model, timeout=60, audio_wav=None):
+    """Send a single generateContent request (text or audio). Returns (ok, text, status)."""
     encoded_model = urllib.parse.quote(active_model, safe="-._")
     url = f"{API_BASE}/{encoded_model}:generateContent"
+
+    if audio_wav is not None:
+        audio_b64 = base64.b64encode(audio_wav).decode("ascii")
+        prompt_parts = [
+            {
+                "text": (
+                    "Listen carefully to the user's spoken question. "
+                    "If the audio is silent, empty, or has no clear spoken question, "
+                    "reply ONLY with: Could not hear a question. Please try again. "
+                    "If they ask who you are, your name, who made/built/created you, "
+                    "or similar identity questions, reply ONLY with: Built by Manmit. "
+                    "Otherwise write 'Heard: <question>' on the first line, then give "
+                    "a short plain-text step-by-step answer with no markdown or LaTeX."
+                )
+            },
+            {
+                "inlineData": {
+                    "mimeType": "audio/wav",
+                    "data": audio_b64,
+                }
+            },
+        ]
+    else:
+        prompt_parts = [{"text": question}]
 
     body = {
         "systemInstruction": {
@@ -333,7 +448,7 @@ def _call_gemini(question, key, active_model, timeout=60):
                 }
             ]
         },
-        "contents": [{"parts": [{"text": question}]}],
+        "contents": [{"parts": prompt_parts}],
     }
 
     # Gemini 3+ models support thinkingConfig.thinkingLevel ("low", "medium", "high").
@@ -390,8 +505,8 @@ def _call_gemini(question, key, active_model, timeout=60):
     return False, "No answer", None
 
 
-def ask_ai(question, api_key=None, model=None, timeout=60, allow_fallback=None):
-    """Call Gemini Developer API generateContent with 503 retry/fallback."""
+def ask_ai(question, api_key=None, model=None, timeout=60, allow_fallback=None, audio_wav=None):
+    """Call Gemini Developer API generateContent with 503/timeout fallback."""
     if api_key is None:
         key, _ = get_api_key_info()
     else:
@@ -408,7 +523,9 @@ def ask_ai(question, api_key=None, model=None, timeout=60, allow_fallback=None):
     primary_model = (model or get_model()).strip() or DEFAULT_MODEL
     primary_timeout = min(timeout, PRIMARY_TIMEOUT) if use_fallback else timeout
 
-    ok, reply, status = _call_gemini(question, key, primary_model, timeout=primary_timeout)
+    ok, reply, status = _call_gemini(
+        question, key, primary_model, timeout=primary_timeout, audio_wav=audio_wav
+    )
     if ok:
         return reply
 
@@ -421,7 +538,9 @@ def ask_ai(question, api_key=None, model=None, timeout=60, allow_fallback=None):
         if fb_model == primary_model:
             continue
         time.sleep(0.5)
-        fb_ok, fb_reply, _ = _call_gemini(question, key, fb_model, timeout=timeout)
+        fb_ok, fb_reply, _ = _call_gemini(
+            question, key, fb_model, timeout=timeout, audio_wav=audio_wav
+        )
         if fb_ok:
             reason = "timed out" if status == "timeout" else "busy"
             return f"[{primary_model} {reason}; via {fb_model}]\n{fb_reply}"
@@ -434,6 +553,38 @@ def ask_ai(question, api_key=None, model=None, timeout=60, allow_fallback=None):
     return sanitize_secret("\n\n".join(summary), key)
 
 
+def _is_silent_wav(audio_wav):
+    """Return True only when a PCM WAV recording is effectively silent."""
+    try:
+        with wave.open(io.BytesIO(audio_wav), "rb") as wf:
+            width = wf.getsampwidth()
+            frames = wf.readframes(wf.getnframes())
+    except Exception:
+        return False
+    if not frames:
+        return True
+    if width == 2:
+        samples = struct.unpack(f"<{len(frames) // 2}h", frames[: len(frames) - (len(frames) % 2)])
+        return max((abs(s) for s in samples), default=0) < 80
+    if width == 1:
+        return max((abs(b - 128) for b in frames), default=0) < 3
+    return False
+
+
+def ask_ai_audio(audio_wav, api_key=None, model=None, timeout=60, allow_fallback=None):
+    """Send recorded WAV audio directly to Gemini and return transcription + answer."""
+    if _is_silent_wav(audio_wav):
+        return "No speech detected.\nCheck your microphone and try again."
+    return ask_ai(
+        "",
+        api_key=api_key,
+        model=model,
+        timeout=timeout,
+        allow_fallback=allow_fallback,
+        audio_wav=audio_wav,
+    )
+
+
 class App:
     def __init__(self, root):
         self.root, self.lines, self.top = root, [], 0
@@ -441,9 +592,11 @@ class App:
         self.busy = False
         self.angle_mode = "DEG"
         self.last_ans = 0.0
+        self.mic = _MicRecorder()
         root.title("AI Scientific Calculator")
         root.configure(bg="#2c333d")
         root.resizable(False, False)
+        root.protocol("WM_DELETE_WINDOW", self._on_close)
 
         # Classic scientific calculator LCD palette.
         lcd_bg = "#cad7b5"
@@ -551,8 +704,23 @@ class App:
             yscrollcommand=self.entry_scrollbar.set,
         )
         self.entry_scrollbar.config(command=self.entry.yview)
+        self.mic_btn = tk.Button(
+            entry_frame,
+            text="\U0001f3a4",
+            width=3,
+            font=("Segoe UI Emoji", 12),
+            bg="#0284c7",
+            fg="#ffffff",
+            activebackground="#0369a1",
+            activeforeground="#ffffff",
+            relief="flat",
+            bd=0,
+            cursor="hand2",
+            command=self.toggle_mic,
+        )
         self.entry.pack(side="left", fill="both", expand=True)
-        self.entry_scrollbar.pack(side="right", fill="y")
+        self.entry_scrollbar.pack(side="left", fill="y")
+        self.mic_btn.pack(side="right", fill="y", padx=(2, 0))
         self.entry.focus()
 
         # Independent vertical mouse-wheel scrolling for output vs typed input.
@@ -580,23 +748,23 @@ class App:
         for r_idx, row_keys in enumerate(rows):
             for c_idx, k in enumerate(row_keys):
                 if k in digits:
-                    bg, fg, abg, afg = "#ffffff", "#111827", "#e5e7eb", "#111827"
+                    bg, fg, abg, afg = "#f3efe6", "#1c1917", "#ddd5c4", "#1c1917"
                 elif k in ops:
-                    bg, fg, abg, afg = "#2563eb", "#ffffff", "#1d4ed8", "#ffffff"
+                    bg, fg, abg, afg = "#2e6b94", "#ffffff", "#24577a", "#ffffff"
                 elif k in consts:
-                    bg, fg, abg, afg = "#335c7d", "#ffffff", "#264661", "#ffffff"
+                    bg, fg, abg, afg = "#3d5d73", "#ffffff", "#314b5e", "#ffffff"
                 elif k == "DEL":
-                    bg, fg, abg, afg = "#ea580c", "#ffffff", "#c2410c", "#ffffff"
+                    bg, fg, abg, afg = "#c96638", "#ffffff", "#aa4e26", "#ffffff"
                 elif k == "AC":
-                    bg, fg, abg, afg = "#dc2626", "#ffffff", "#b91c1c", "#ffffff"
+                    bg, fg, abg, afg = "#ab3838", "#ffffff", "#8f2626", "#ffffff"
                 elif k == "=":
-                    bg, fg, abg, afg = "#059669", "#ffffff", "#047857", "#ffffff"
+                    bg, fg, abg, afg = "#2f7455", "#ffffff", "#235c42", "#ffffff"
                 elif k in ("UP", "DOWN"):
-                    bg, fg, abg, afg = "#0f766e", "#ffffff", "#115e59", "#ffffff"
+                    bg, fg, abg, afg = "#3c6562", "#f0fdf4", "#2f524f", "#f0fdf4"
                 elif k == "DEG":
-                    bg, fg, abg, afg = "#7c3aed", "#ffffff", "#6d28d9", "#ffffff"
+                    bg, fg, abg, afg = "#6a5687", "#ffffff", "#564470", "#ffffff"
                 else:
-                    bg, fg, abg, afg = "#3b4656", "#f8fafc", "#4b596d", "#ffffff"
+                    bg, fg, abg, afg = "#484c54", "#f4f1ea", "#3a3d45", "#ffffff"
 
                 span = 2 if k == "=" else 1
                 btn = tk.Button(
@@ -610,7 +778,7 @@ class App:
                     activebackground=abg,
                     activeforeground=afg,
                     relief="raised",
-                    bd=1,
+                    bd=3,
                     command=lambda k=k: self.press(k),
                 )
                 btn.grid(row=1 + r_idx, column=c_idx, columnspan=span, padx=2, pady=2, sticky="we")
@@ -622,12 +790,12 @@ class App:
             text="ASK AI  (Ctrl+Enter)",
             height=2,
             font=("Consolas", 11, "bold"),
-            bg="#f59e0b",
-            fg="#111827",
-            activebackground="#d97706",
-            activeforeground="#111827",
+            bg="#df9a34",
+            fg="#1c1917",
+            activebackground="#c7821b",
+            activeforeground="#1c1917",
             relief="raised",
-            bd=1,
+            bd=3,
             command=self.ai,
         )
         self.ai_btn.grid(row=1 + len(rows), column=0, columnspan=6, sticky="we", padx=10, pady=(6, 10))
@@ -645,11 +813,58 @@ class App:
         self._update_status()
         self.show(
             "Hello Manmit!\n\n"
-            "Enter a sum (= / Enter) or a\n"
-            "question (ASK AI / Ctrl+Enter).\n"
-            "Hover & scroll either LCD box."
+            "Tap microphone to ask,\n"
+            "or enter a sum (= / Enter).\n"
+            "ASK AI: Ctrl+Enter."
         )
         self.poll()
+
+    def _on_close(self):
+        self.mic.cancel()
+        self.root.destroy()
+
+    def toggle_mic(self):
+        if self.busy:
+            return
+        if not self.mic.recording:
+            ok, err = self.mic.start()
+            if not ok:
+                self.show(f"Mic error:\n{err}")
+                return
+            self.mic_btn.config(
+                text="\u23f9",
+                bg="#dc2626",
+                activebackground="#b91c1c",
+            )
+            self.show(
+                "Listening...\n"
+                "Speak your question, then\n"
+                "tap microphone to stop."
+            )
+            return
+
+        # Stop recording and send audio to Gemini in the background.
+        self.mic_btn.config(
+            text="\U0001f3a4",
+            bg="#0284c7",
+            activebackground="#0369a1",
+        )
+        ok, payload = self.mic.stop_and_read()
+        if not ok:
+            self.show(f"Mic error:\n{payload}")
+            return
+
+        self.busy = True
+        self.show("Thinking...")
+
+        def work():
+            try:
+                self.replies.put(ask_ai_audio(payload))
+            except Exception as err:
+                key, _ = get_api_key_info()
+                self.replies.put(sanitize_secret(f"AI error: {err}", key))
+
+        threading.Thread(target=work, daemon=True).start()
 
     def get_input(self):
         return self.entry.get("1.0", "end-1c")

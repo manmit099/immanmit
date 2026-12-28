@@ -42,3 +42,13 @@ Set `GEMINI_MODEL` in your environment or `.env` (default: `gemini-3.5-flash-lit
 ```powershell
 python -m unittest test_calculator.py -v
 ```
+
+## Deploy to Vercel (Web Version)
+This repository includes a Vercel-ready web app (`public/index.html` + Python serverless functions `api/ask.py` and `api/calculate.py`) alongside the desktop `calculator.py` app.
+
+1. Push this repository to GitHub (`.env` is ignored by `.gitignore`).
+2. Go to [vercel.com/new](https://vercel.com/new) and import your GitHub repository.
+3. Under **Environment Variables**, add:
+   - `GEMINI_API_KEY` = your Google AI Studio API key
+   - *(optional)* `GEMINI_MODEL` = `gemini-3.5-flash-lite`
+4. Click **Deploy**. Your calculator will be live over HTTPS (enabling browser microphone access).

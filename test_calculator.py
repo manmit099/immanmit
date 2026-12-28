@@ -296,6 +296,33 @@ class TestAskAIErrorHandling(unittest.TestCase):
         self.assertIn("timed out; via gemini-3.8-flash", reply)
         self.assertIn("2x", reply)
 
+    def test_audio_request_sends_inline_wav(self):
+        captured = {}
+
+        class _FakeResp:
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *args):
+                return False
+
+            def read(self):
+                return json.dumps(
+                    {"candidates": [{"content": {"parts": [{"text": "Heard: 2+2\n4"}]}}]}
+                ).encode("utf-8")
+
+        def _fake_urlopen(req, timeout=60):
+            captured["body"] = json.loads(req.data.decode("utf-8"))
+            return _FakeResp()
+
+        fake_wav = b"RIFF" + b"\x00" * 300
+        with mock.patch("urllib.request.urlopen", side_effect=_fake_urlopen):
+            reply = calculator.ask_ai_audio(fake_wav, api_key="dummy-key", model="gemini-3.5-flash-lite")
+        self.assertIn("Heard: 2+2", reply)
+        parts = captured["body"]["contents"][0]["parts"]
+        self.assertEqual(parts[1]["inlineData"]["mimeType"], "audio/wav")
+        self.assertTrue(len(parts[1]["inlineData"]["data"]) > 100)
+
     def test_http_503_all_models_fail_reports_both(self):
         err1 = _make_http_error(
             503,
@@ -321,6 +348,28 @@ class TestAppGUI(unittest.TestCase):
         root.withdraw()
         try:
             app = calculator.App(root)
+            # Default display greets Manmit and mentions tapping the microphone.
+            startup_text = app.get_screen_text()
+            self.assertIn("Hello Manmit!", startup_text)
+            self.assertIn("Tap microphone to ask", startup_text)
+            self.assertTrue(hasattr(app, "mic_btn"))
+
+            # Test microphone start -> stop -> AI reply flow without touching hardware.
+            with mock.patch.object(app.mic, "start", return_value=(True, "")), mock.patch.object(
+                app.mic, "stop_and_read", return_value=(True, b"RIFF" + b"\x00" * 300)
+            ), mock.patch.object(calculator, "ask_ai_audio", return_value="Heard: 3+3\n6"):
+                app.toggle_mic()
+                app.mic.recording = True
+                self.assertIn("Listening...", app.get_screen_text())
+                app.toggle_mic()
+                for _ in range(20):
+                    root.update()
+                    if not app.busy:
+                        break
+                    root.after(20)
+                self.assertIn("Heard: 3+3", app.get_screen_text())
+                self.assertFalse(app.busy)
+
             app.insert_input("2+2")
             app.press("=")
             self.assertIn("= 4", app.get_screen_text())
@@ -345,13 +394,13 @@ class TestAppGUI(unittest.TestCase):
             app.press("=")
             self.assertIn("= 25", app.get_screen_text())
 
-            # Test classic LCD color and white default digit buttons.
+            # Test classic LCD color and retro ivory-white default digit buttons.
             self.assertEqual(app.screen.cget("bg"), "#cad7b5")
             digit_bgs = [
                 w.cget("bg") for w in root.winfo_children()
                 if isinstance(w, tk.Button) and w.cget("text") in {"0", "7", "."}
             ]
-            self.assertTrue(digit_bgs and all(bg == "#ffffff" for bg in digit_bgs))
+            self.assertTrue(digit_bgs and all(bg == "#f3efe6" for bg in digit_bgs))
 
             # Test scrollable output LCD accepts long output and scrolls cleanly.
             app.show("\n".join(f"Line {i}" for i in range(1, 25)))
