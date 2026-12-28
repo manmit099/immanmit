@@ -40,12 +40,32 @@ class handler(BaseHTTPRequestHandler):
             return None, (400, {"ok": False, "error": "Expected JSON object."})
         return payload, None
 
-    def _route_path(self):
-        return urllib.parse.urlparse(self.path).path.rstrip("/") or "/"
+    def _route_name(self, payload=None):
+        parsed = urllib.parse.urlparse(self.path)
+        params = urllib.parse.parse_qs(parsed.query)
+        route = (params.get("route") or [""])[0].strip().lower()
+        if route in ("ask", "calculate", "home"):
+            return route
+
+        path = parsed.path.rstrip("/") or "/"
+        if path.endswith("/api/ask") or path.endswith("/ask"):
+            return "ask"
+        if path.endswith("/api/calculate") or path.endswith("/calculate"):
+            return "calculate"
+
+        # Fallback if a rewrite forwards to /api/index without query params.
+        if isinstance(payload, dict):
+            if "question" in payload:
+                return "ask"
+            if "expression" in payload:
+                return "calculate"
+        if path == "/api/index":
+            return "home"
+        return path
 
     def do_GET(self):
-        path = self._route_path()
-        if path.endswith("/api/ask") or path.endswith("/ask"):
+        route = self._route_name()
+        if route == "ask":
             configured = bool(os.environ.get("GEMINI_API_KEY", "").strip())
             self._send_json(
                 200,
@@ -53,7 +73,7 @@ class handler(BaseHTTPRequestHandler):
             )
             return
 
-        if path.endswith("/api/calculate") or path.endswith("/calculate"):
+        if route == "calculate":
             self._send_json(405, {"ok": False, "error": "Use POST /api/calculate."})
             return
 
@@ -70,13 +90,14 @@ class handler(BaseHTTPRequestHandler):
         self._send_json(404, {"ok": False, "error": "Not found."})
 
     def do_POST(self):
-        path = self._route_path()
+        payload, err = self._read_json(max_bytes=32768)
+        if err:
+            self._send_json(*err)
+            return
 
-        if path.endswith("/api/calculate") or path.endswith("/calculate"):
-            payload, err = self._read_json(max_bytes=8192)
-            if err:
-                self._send_json(*err)
-                return
+        route = self._route_name(payload)
+
+        if route == "calculate":
             expr = str(payload.get("expression", "")).strip()
             mode = str(payload.get("mode", "DEG")).upper()
             try:
@@ -93,11 +114,7 @@ class handler(BaseHTTPRequestHandler):
                 )
             return
 
-        if path.endswith("/api/ask") or path.endswith("/ask"):
-            payload, err = self._read_json(max_bytes=32768)
-            if err:
-                self._send_json(*err)
-                return
+        if route == "ask":
             question = str(payload.get("question", "")).strip()
             if not question:
                 self._send_json(400, {"ok": False, "error": "Please enter a question."})
@@ -112,4 +129,4 @@ class handler(BaseHTTPRequestHandler):
                 self._send_json(status, {"ok": False, "error": text, "model": used_model})
             return
 
-        self._send_json(404, {"ok": False, "error": f"Unknown endpoint: {path}"})
+        self._send_json(404, {"ok": False, "error": f"Unknown endpoint: {route}"})
