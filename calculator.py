@@ -748,23 +748,23 @@ class App:
         for r_idx, row_keys in enumerate(rows):
             for c_idx, k in enumerate(row_keys):
                 if k in digits:
-                    bg, fg, abg, afg = "#f3efe6", "#1c1917", "#ddd5c4", "#1c1917"
+                    bg, fg, abg, afg = "#ffffff", "#0f172a", "#e2e8f0", "#0f172a"
                 elif k in ops:
-                    bg, fg, abg, afg = "#2e6b94", "#ffffff", "#24577a", "#ffffff"
+                    bg, fg, abg, afg = "#2563eb", "#ffffff", "#1d4ed8", "#ffffff"
                 elif k in consts:
-                    bg, fg, abg, afg = "#3d5d73", "#ffffff", "#314b5e", "#ffffff"
+                    bg, fg, abg, afg = "#0284c7", "#ffffff", "#0369a1", "#ffffff"
                 elif k == "DEL":
-                    bg, fg, abg, afg = "#c96638", "#ffffff", "#aa4e26", "#ffffff"
+                    bg, fg, abg, afg = "#f97316", "#ffffff", "#ea580c", "#ffffff"
                 elif k == "AC":
-                    bg, fg, abg, afg = "#ab3838", "#ffffff", "#8f2626", "#ffffff"
+                    bg, fg, abg, afg = "#ef4444", "#ffffff", "#dc2626", "#ffffff"
                 elif k == "=":
-                    bg, fg, abg, afg = "#2f7455", "#ffffff", "#235c42", "#ffffff"
+                    bg, fg, abg, afg = "#10b981", "#052e16", "#059669", "#ffffff"
                 elif k in ("UP", "DOWN"):
-                    bg, fg, abg, afg = "#3c6562", "#f0fdf4", "#2f524f", "#f0fdf4"
+                    bg, fg, abg, afg = "#0d9488", "#ffffff", "#0f766e", "#ffffff"
                 elif k == "DEG":
-                    bg, fg, abg, afg = "#6a5687", "#ffffff", "#564470", "#ffffff"
+                    bg, fg, abg, afg = "#7c3aed", "#ffffff", "#6d28d9", "#ffffff"
                 else:
-                    bg, fg, abg, afg = "#484c54", "#f4f1ea", "#3a3d45", "#ffffff"
+                    bg, fg, abg, afg = "#475569", "#ffffff", "#334155", "#ffffff"
 
                 span = 2 if k == "=" else 1
                 btn = tk.Button(
@@ -772,13 +772,13 @@ class App:
                     text=k,
                     width=6 if span == 1 else 13,
                     height=2,
-                    font=("Consolas", 10, "bold" if (k in digits or k in ("=", "DEL", "AC", "DEG")) else "normal"),
+                    font=("Consolas", 10, "bold"),
                     bg=bg,
                     fg=fg,
                     activebackground=abg,
                     activeforeground=afg,
                     relief="raised",
-                    bd=3,
+                    bd=2,
                     command=lambda k=k: self.press(k),
                 )
                 btn.grid(row=1 + r_idx, column=c_idx, columnspan=span, padx=2, pady=2, sticky="we")
@@ -790,12 +790,12 @@ class App:
             text="ASK AI  (Ctrl+Enter)",
             height=2,
             font=("Consolas", 11, "bold"),
-            bg="#df9a34",
-            fg="#1c1917",
-            activebackground="#c7821b",
-            activeforeground="#1c1917",
+            bg="#fbbf24",
+            fg="#0f172a",
+            activebackground="#f59e0b",
+            activeforeground="#0f172a",
             relief="raised",
-            bd=3,
+            bd=2,
             command=self.ai,
         )
         self.ai_btn.grid(row=1 + len(rows), column=0, columnspan=6, sticky="we", padx=10, pady=(6, 10))

@@ -394,13 +394,13 @@ class TestAppGUI(unittest.TestCase):
             app.press("=")
             self.assertIn("= 25", app.get_screen_text())
 
-            # Test classic LCD color and retro ivory-white default digit buttons.
+            # Test classic LCD color and crisp white default digit buttons.
             self.assertEqual(app.screen.cget("bg"), "#cad7b5")
             digit_bgs = [
                 w.cget("bg") for w in root.winfo_children()
                 if isinstance(w, tk.Button) and w.cget("text") in {"0", "7", "."}
             ]
-            self.assertTrue(digit_bgs and all(bg == "#f3efe6" for bg in digit_bgs))
+            self.assertTrue(digit_bgs and all(bg == "#ffffff" for bg in digit_bgs))
 
             # Test scrollable output LCD accepts long output and scrolls cleanly.
             app.show("\n".join(f"Line {i}" for i in range(1, 25)))
