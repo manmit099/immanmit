@@ -44,7 +44,7 @@ class handler(BaseHTTPRequestHandler):
         parsed = urllib.parse.urlparse(self.path)
         params = urllib.parse.parse_qs(parsed.query)
         route = (params.get("route") or [""])[0].strip().lower()
-        if route in ("ask", "calculate", "home"):
+        if route in ("ask", "calculate"):
             return route
 
         path = parsed.path.rstrip("/") or "/"
@@ -53,15 +53,13 @@ class handler(BaseHTTPRequestHandler):
         if path.endswith("/api/calculate") or path.endswith("/calculate"):
             return "calculate"
 
-        # Fallback if a rewrite forwards to /api/index without query params.
+        # Detect POST routes from payload even if a rewrite overwrites the path or query.
         if isinstance(payload, dict):
             if "question" in payload:
                 return "ask"
             if "expression" in payload:
                 return "calculate"
-        if path == "/api/index":
-            return "home"
-        return path
+        return "home"
 
     def do_GET(self):
         route = self._route_name()

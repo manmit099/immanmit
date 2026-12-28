@@ -3,7 +3,7 @@
   "rewrites": [
     { "source": "/api/ask", "destination": "/api/index?route=ask" },
     { "source": "/api/calculate", "destination": "/api/index?route=calculate" },
-    { "source": "/(.*)", "destination": "/api/index?route=home" }
+    { "source": "/((?!api/).*)", "destination": "/api/index?route=home" }
   ],
   "functions": {
     "api/**/*.py": {
