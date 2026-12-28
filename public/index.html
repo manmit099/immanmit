@@ -2,8 +2,12 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, interactive-widget=resizes-content" />
   <meta name="theme-color" content="#2f3136" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="format-detection" content="telephone=no" />
   <title>AI Scientific Calculator</title>
   <style>
     :root {
@@ -22,14 +26,16 @@
       -webkit-tap-highlight-color: transparent;
     }
 
-    /* Mobile-first full-height layout */
+    /* Mobile Chrome-first full-viewport layout (prevents pull-to-refresh clash) */
     html, body {
       margin: 0;
-      min-height: 100dvh;
-      font-family: "Consolas", "Courier New", monospace;
+      min-height: 100svh;
+      height: 100dvh;
+      font-family: "Consolas", "Roboto Mono", "Courier New", monospace;
       background: #2f3136;
       color: #f8fafc;
       overflow-x: hidden;
+      overscroll-behavior-y: none;
     }
 
     body {
@@ -41,16 +47,17 @@
 
     .calculator {
       width: 100%;
-      min-height: 100dvh;
+      flex: 1;
+      min-height: 100svh;
       display: flex;
       flex-direction: column;
       justify-content: space-between;
       background: linear-gradient(180deg, #43464b 0%, #2f3136 100%);
       padding:
-        max(8px, env(safe-area-inset-top))
-        max(8px, env(safe-area-inset-right))
-        max(10px, env(safe-area-inset-bottom))
-        max(8px, env(safe-area-inset-left));
+        max(6px, env(safe-area-inset-top))
+        max(7px, env(safe-area-inset-right))
+        max(8px, env(safe-area-inset-bottom))
+        max(7px, env(safe-area-inset-left));
     }
 
     .brand {
@@ -97,14 +104,15 @@
     .lcd-output {
       background: var(--lcd-bg);
       color: var(--lcd-ink);
-      height: clamp(120px, 24dvh, 190px);
-      padding: 9px 10px;
+      height: clamp(104px, 21dvh, 185px);
+      padding: 8px 10px;
       font-size: 15px;
       font-weight: 700;
       line-height: 1.38;
       white-space: pre-wrap;
       word-break: break-word;
       overflow-y: auto;
+      overscroll-behavior: contain;
       -webkit-overflow-scrolling: touch;
       user-select: text;
     }
@@ -159,6 +167,7 @@
       background: var(--lcd-input);
       color: var(--lcd-ink);
       overflow-y: auto;
+      overscroll-behavior: contain;
       -webkit-overflow-scrolling: touch;
     }
 
@@ -198,24 +207,28 @@
       grid-template-columns: repeat(6, minmax(0, 1fr));
       gap: 4px;
       flex: 1;
+      user-select: none;
+      -webkit-user-select: none;
     }
 
     .key {
-      min-height: 44px;
+      min-height: 40px;
       height: 100%;
-      max-height: 56px;
-      padding: 0 2px;
+      max-height: 54px;
+      padding: 0 1px;
       border-radius: 5px;
       border-top: 2px solid rgba(255, 255, 255, 0.55);
       border-left: 2px solid rgba(255, 255, 255, 0.35);
       border-right: 2px solid rgba(0, 0, 0, 0.32);
       border-bottom: 4px solid rgba(0, 0, 0, 0.45);
-      font-family: "Consolas", "Courier New", monospace;
-      font-size: 11px;
+      font-family: "Consolas", "Roboto Mono", "Courier New", monospace;
+      font-size: clamp(11px, 3vw, 13px);
       font-weight: 700;
-      letter-spacing: 0.01em;
+      letter-spacing: 0;
       cursor: pointer;
       touch-action: manipulation;
+      user-select: none;
+      -webkit-user-select: none;
       box-shadow: 0 2px 0 #11161d;
       -webkit-font-smoothing: antialiased;
       transition: transform 0.05s ease, box-shadow 0.05s ease, filter 0.1s ease;
@@ -501,6 +514,13 @@
     let busy = false;
     let recognition = null;
     let listening = false;
+    const isDesktopPointer = window.matchMedia("(pointer: fine)").matches;
+
+    function haptic(ms = 10) {
+      if (navigator.vibrate) {
+        try { navigator.vibrate(ms); } catch (_) {}
+      }
+    }
 
     const DEFAULT_TEXT =
       "Hello Manmit!\n\n" +
@@ -532,7 +552,9 @@
       inputEl.value = before + text + after;
       const pos = start + text.length;
       inputEl.setSelectionRange(pos, pos);
-      inputEl.focus();
+      // Avoid popping up Chrome mobile soft keyboard when using calculator buttons.
+      if (isDesktopPointer) inputEl.focus();
+      inputEl.scrollTop = inputEl.scrollHeight;
     }
 
     function backspaceAtCursor() {
@@ -545,7 +567,7 @@
         inputEl.value = inputEl.value.slice(0, start - 1) + inputEl.value.slice(start);
         inputEl.setSelectionRange(start - 1, start - 1);
       }
-      inputEl.focus();
+      if (isDesktopPointer) inputEl.focus();
     }
 
     async function evaluateExpression() {
@@ -596,6 +618,7 @@
     }
 
     function handleKey(k) {
+      haptic(10);
       if (k === "DEG") {
         angleMode = angleMode === "DEG" ? "RAD" : "DEG";
         updateStatus();
@@ -603,7 +626,7 @@
       } else if (k === "AC") {
         inputEl.value = "";
         show("");
-        inputEl.focus();
+        if (isDesktopPointer) inputEl.focus();
       } else if (k === "DEL") {
         backspaceAtCursor();
       } else if (k === "UP") {
@@ -644,6 +667,7 @@
     }
 
     micBtn.addEventListener("click", () => {
+      haptic(25);
       if (busy) return;
       if (window.location.protocol === "file:") {
         show(
@@ -720,7 +744,7 @@
 
     updateStatus();
     show(DEFAULT_TEXT);
-    inputEl.focus();
+    if (isDesktopPointer) inputEl.focus();
   </script>
 </body>
 </html>
