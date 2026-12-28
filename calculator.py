@@ -320,6 +320,18 @@ def _parse_http_error(err, api_key):
     return sanitize_secret("\n".join(parts), api_key)
 
 
+class _WAVEINCAPSW(ctypes.Structure):
+    _fields_ = [
+        ("wMid", ctypes.c_ushort),
+        ("wPid", ctypes.c_ushort),
+        ("vDriverVersion", ctypes.c_uint),
+        ("szPname", ctypes.c_wchar * 32),
+        ("dwFormats", ctypes.c_uint32),
+        ("wChannels", ctypes.c_ushort),
+        ("wReserved1", ctypes.c_ushort),
+    ]
+
+
 class _MicRecorder:
     """Zero-dependency Windows microphone recorder using winmm.dll MCI."""
     _ALIAS = "calc_mic"
@@ -328,15 +340,56 @@ class _MicRecorder:
     def __init__(self):
         self.recording = False
         self._winmm = None
+        self.device_id = None  # None = Windows default or auto-preferred array mic
+        self.device_name = "System Default"
         if os.name == "nt":
             try:
                 self._winmm = ctypes.windll.winmm
             except Exception:
                 self._winmm = None
+        if self.supported:
+            self._init_preferred_device()
 
     @property
     def supported(self):
         return self._winmm is not None
+
+    def list_devices(self):
+        """Return list of (device_id, name) for all Windows waveIn devices."""
+        if not self.supported:
+            return []
+        devices = []
+        try:
+            count = self._winmm.waveInGetNumDevs()
+            for idx in range(count):
+                caps = _WAVEINCAPSW()
+                if self._winmm.waveInGetDevCapsW(idx, ctypes.byref(caps), ctypes.sizeof(caps)) == 0:
+                    devices.append((idx, caps.szPname.strip() or f"Input {idx}"))
+        except Exception:
+            return []
+        return devices
+
+    def _init_preferred_device(self):
+        devices = self.list_devices()
+        if not devices:
+            return
+        saved = os.environ.get("MIC_DEVICE", "").strip() or _read_dotenv().get("MIC_DEVICE", "").strip()
+        if saved.isdigit():
+            idx = int(saved)
+            for dev_id, name in devices:
+                if dev_id == idx:
+                    self.device_id, self.device_name = dev_id, name
+                    return
+        # Prefer built-in "Microphone Array" when device 0 is an unplugged jack or virtual cable.
+        for dev_id, name in devices:
+            if "microphone array" in name.lower():
+                self.device_id, self.device_name = dev_id, name
+                return
+        self.device_id, self.device_name = devices[0]
+
+    def set_device(self, device_id, name):
+        self.device_id = device_id
+        self.device_name = name
 
     def _mci(self, command):
         buf = ctypes.create_unicode_buffer(256)
@@ -360,6 +413,8 @@ class _MicRecorder:
             f"set {self._ALIAS} bitspersample 16 channels 1 "
             "samplespersec 16000 bytespersec 32000 alignment 2 time format ms"
         )
+        if self.device_id is not None:
+            self._mci(f"set {self._ALIAS} input {self.device_id}")
         code, _ = self._mci(f"record {self._ALIAS}")
         if code:
             self._mci(f"close {self._ALIAS}")
@@ -553,28 +608,48 @@ def ask_ai(question, api_key=None, model=None, timeout=60, allow_fallback=None, 
     return sanitize_secret("\n\n".join(summary), key)
 
 
-def _is_silent_wav(audio_wav):
-    """Return True only when a PCM WAV recording is effectively silent."""
+def _wav_peak(audio_wav):
+    """Return (width_bytes, peak_amplitude) for PCM WAV, or (0, -1) if unknown."""
     try:
         with wave.open(io.BytesIO(audio_wav), "rb") as wf:
             width = wf.getsampwidth()
             frames = wf.readframes(wf.getnframes())
     except Exception:
-        return False
+        return 0, -1
     if not frames:
-        return True
+        return width, 0
     if width == 2:
         samples = struct.unpack(f"<{len(frames) // 2}h", frames[: len(frames) - (len(frames) % 2)])
-        return max((abs(s) for s in samples), default=0) < 80
+        return width, max((abs(s) for s in samples), default=0)
     if width == 1:
-        return max((abs(b - 128) for b in frames), default=0) < 3
-    return False
+        return width, max((abs(b - 128) for b in frames), default=0)
+    return width, -1
 
 
-def ask_ai_audio(audio_wav, api_key=None, model=None, timeout=60, allow_fallback=None):
+def _is_silent_wav(audio_wav):
+    """Return True only when a PCM WAV recording is effectively silent."""
+    width, peak = _wav_peak(audio_wav)
+    if peak < 0:
+        return False
+    if width == 2:
+        return peak < 25
+    if width == 1:
+        return peak < 2
+    return peak == 0
+
+
+def ask_ai_audio(audio_wav, api_key=None, model=None, timeout=60, allow_fallback=None, mic_name=""):
     """Send recorded WAV audio directly to Gemini and return transcription + answer."""
     if _is_silent_wav(audio_wav):
-        return "No speech detected.\nCheck your microphone and try again."
+        _, peak = _wav_peak(audio_wav)
+        source = f" ({mic_name})" if mic_name else ""
+        return (
+            f"No speech detected{source}.\n"
+            f"Peak level: {peak}\n"
+            "Try Settings -> Microphone\n"
+            "to pick another mic, or check\n"
+            "Windows mic mute/privacy."
+        )
     return ask_ai(
         "",
         api_key=api_key,
@@ -617,6 +692,17 @@ class App:
                 command=lambda m=m_name: self.select_model(m),
             )
         settings_menu.add_cascade(label="Model", menu=model_menu)
+        mic_menu = tk.Menu(settings_menu, tearoff=0)
+        mic_devices = self.mic.list_devices()
+        if mic_devices:
+            for dev_id, dev_name in mic_devices:
+                mic_menu.add_command(
+                    label=f"[{dev_id}] {dev_name}",
+                    command=lambda d=dev_id, n=dev_name: self.select_mic(d, n),
+                )
+        else:
+            mic_menu.add_command(label="No microphones found", state="disabled")
+        settings_menu.add_cascade(label="Microphone", menu=mic_menu)
         settings_menu.add_separator()
         settings_menu.add_command(label="Clear API Key", command=self.clear_key)
         menubar.add_cascade(label="Settings", menu=settings_menu)
@@ -837,9 +923,9 @@ class App:
                 activebackground="#b91c1c",
             )
             self.show(
-                "Listening...\n"
-                "Speak your question, then\n"
-                "tap microphone to stop."
+                f"Listening...\n"
+                f"Mic: {self.mic.device_name}\n"
+                "Speak, then tap mic to stop."
             )
             return
 
@@ -856,15 +942,25 @@ class App:
 
         self.busy = True
         self.show("Thinking...")
+        active_mic = self.mic.device_name
 
         def work():
             try:
-                self.replies.put(ask_ai_audio(payload))
+                self.replies.put(ask_ai_audio(payload, mic_name=active_mic))
             except Exception as err:
                 key, _ = get_api_key_info()
                 self.replies.put(sanitize_secret(f"AI error: {err}", key))
 
         threading.Thread(target=work, daemon=True).start()
+
+    def select_mic(self, device_id, name):
+        self.mic.set_device(device_id, name)
+        os.environ["MIC_DEVICE"] = str(device_id)
+        try:
+            _write_dotenv_key("MIC_DEVICE", str(device_id))
+            self.show(f"Microphone saved:\n[{device_id}] {name}")
+        except OSError:
+            self.show(f"Microphone selected:\n[{device_id}] {name}")
 
     def get_input(self):
         return self.entry.get("1.0", "end-1c")

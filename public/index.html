@@ -593,6 +593,14 @@
 
     micBtn.addEventListener("click", () => {
       if (busy) return;
+      if (window.location.protocol === "file:") {
+        show(
+          "Voice input requires HTTPS\n" +
+          "or http://localhost.\n" +
+          "Deploy to Vercel to use the mic."
+        );
+        return;
+      }
       if (!SpeechRecognition) {
         show("Voice input is not supported\nin this browser.\nUse Chrome, Edge, or Safari.");
         return;
@@ -620,8 +628,12 @@
         askAi(transcript);
       };
       recognition.onerror = (event) => {
-        if (event.error === "not-allowed") {
-          show("Microphone permission denied.\nAllow mic access in browser.");
+        if (event.error === "not-allowed" || event.error === "service-not-allowed") {
+          show("Microphone blocked.\nAllow mic permission in browser\nsite settings and try again.");
+        } else if (event.error === "no-speech") {
+          show("No speech detected.\nCheck your default mic in\nWindows Sound settings.");
+        } else if (event.error === "audio-capture") {
+          show("No microphone found.\nConnect or enable a mic.");
         } else {
           show(`Mic error: ${event.error}`);
         }
