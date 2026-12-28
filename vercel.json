@@ -1,6 +1,9 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
-  "outputDirectory": "public",
+  "rewrites": [
+    { "source": "/api/(.*)", "destination": "/api/index" },
+    { "source": "/(.*)", "destination": "/api/index" }
+  ],
   "functions": {
     "api/**/*.py": {
       "excludeFiles": "{calculator.py,setup_key.py,test_calculator.py,__pycache__/**,.env,.env.*}"
