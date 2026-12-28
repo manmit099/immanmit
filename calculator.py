@@ -473,8 +473,6 @@ def _call_gemini(question, key, active_model, timeout=60, audio_wav=None):
                     "Listen carefully to the user's spoken question. "
                     "If the audio is silent, empty, or has no clear spoken question, "
                     "reply ONLY with: Could not hear a question. Please try again. "
-                    "If they ask who you are, your name, who made/built/created you, "
-                    "or similar identity questions, reply ONLY with: Built by Manmit. "
                     "Otherwise write 'Heard: <question>' on the first line, then give "
                     "a short plain-text step-by-step answer with no markdown or LaTeX."
                 )
@@ -494,11 +492,9 @@ def _call_gemini(question, key, active_model, timeout=60, audio_wav=None):
             "parts": [
                 {
                     "text": (
-                        "You are a calculator assistant built by Manmit. "
-                        "If asked who you are, your name, who made/built/created you, "
-                        "or similar identity questions, reply ONLY with: Built by Manmit. "
-                        "For math questions, reply in short plain text, no markdown or LaTeX. "
-                        "Show key steps, then the answer."
+                        "You are a helpful scientific calculator assistant. "
+                        "Reply in short plain text with no markdown or LaTeX. "
+                        "Show key steps, then the final answer."
                     )
                 }
             ]

@@ -112,11 +112,9 @@ def _call_gemini(question, key, active_model, timeout=25):
             "parts": [
                 {
                     "text": (
-                        "You are a calculator assistant built by Manmit. "
-                        "If asked who you are, your name, who made/built/created you, "
-                        "or similar identity questions, reply ONLY with: Built by Manmit. "
-                        "For math questions, reply in short plain text, no markdown or LaTeX. "
-                        "Show key steps, then the answer."
+                        "You are a helpful scientific calculator assistant. "
+                        "Reply in short plain text with no markdown or LaTeX. "
+                        "Show key steps, then the final answer."
                     )
                 }
             ]
