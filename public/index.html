@@ -3,22 +3,25 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, interactive-widget=resizes-content" />
-  <meta name="theme-color" content="#2f3136" />
+  <meta name="theme-color" content="#262a31" />
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="format-detection" content="telephone=no" />
+  <link rel="manifest" href="/manifest.json" />
   <title>AI Scientific Calculator</title>
   <style>
     :root {
-      --body-bg: #1e232a;
-      --calc-bg: #2c333d;
-      --lcd-bezel: #1f261f;
+      --casing-top: #3a3f47;
+      --casing-bottom: #23272e;
+      --bezel: #181f18;
       --lcd-bg: #cad7b5;
+      --lcd-bg-soft: #d5e0c2;
       --lcd-bar: #b6c5a0;
-      --lcd-input: #d8e2c7;
-      --lcd-ink: #142216;
-      --lcd-divider: #7d8c6b;
+      --lcd-input: #dce6cc;
+      --lcd-ink: #132116;
+      --lcd-muted: #465847;
+      --lcd-line: #8c9c7a;
     }
 
     * {
@@ -26,13 +29,12 @@
       -webkit-tap-highlight-color: transparent;
     }
 
-    /* Mobile Chrome-first full-viewport layout (prevents pull-to-refresh clash) */
     html, body {
       margin: 0;
       min-height: 100svh;
       height: 100dvh;
-      font-family: "Consolas", "Roboto Mono", "Courier New", monospace;
-      background: #2f3136;
+      font-family: "Consolas", "Roboto Mono", "SF Mono", "Courier New", monospace;
+      background: var(--casing-bottom);
       color: #f8fafc;
       overflow-x: hidden;
       overscroll-behavior-y: none;
@@ -42,127 +44,360 @@
       display: flex;
       flex-direction: column;
       align-items: stretch;
-      justify-content: flex-start;
     }
 
     .calculator {
+      position: relative;
       width: 100%;
       flex: 1;
       min-height: 100svh;
       display: flex;
       flex-direction: column;
-      justify-content: space-between;
-      background: linear-gradient(180deg, #43464b 0%, #2f3136 100%);
+      gap: 8px;
+      background: linear-gradient(180deg, var(--casing-top) 0%, var(--casing-bottom) 100%);
       padding:
-        max(6px, env(safe-area-inset-top))
-        max(7px, env(safe-area-inset-right))
-        max(8px, env(safe-area-inset-bottom))
-        max(7px, env(safe-area-inset-left));
+        max(8px, env(safe-area-inset-top))
+        max(10px, env(safe-area-inset-right))
+        max(10px, env(safe-area-inset-bottom))
+        max(10px, env(safe-area-inset-left));
     }
 
-    .brand {
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      font-size: 11px;
-      color: #cbd5e1;
-      letter-spacing: 0.08em;
-      text-transform: uppercase;
-      margin: 0 2px 6px;
-    }
-
-    .brand strong {
-      color: #f8fafc;
-    }
-
+    /* Recessed classic LCD screen module */
     .lcd-bezel {
-      background: var(--lcd-bezel);
-      padding: 4px;
-      border-radius: 10px;
-      box-shadow: inset 0 3px 8px rgba(0, 0, 0, 0.65);
-      border: 2px solid #495443;
-      margin-bottom: 8px;
+      position: relative;
+      background: var(--bezel);
+      padding: 5px;
+      border-radius: 12px;
+      border: 2px solid #4c5746;
+      box-shadow:
+        inset 0 3px 10px rgba(0, 0, 0, 0.7),
+        0 1px 0 rgba(255, 255, 255, 0.12);
       display: flex;
       flex-direction: column;
+      overflow: hidden;
     }
 
-    .lcd-status {
+    .lcd-top {
       background: var(--lcd-bar);
       color: var(--lcd-ink);
-      font-size: 11px;
-      font-weight: 700;
-      padding: 4px 8px;
-      border-radius: 5px 5px 0 0;
       display: flex;
+      align-items: center;
       justify-content: space-between;
       gap: 6px;
+      padding: 4px 8px;
+      border-radius: 6px 6px 0 0;
+      font-size: 11px;
+      font-weight: 700;
+      border-bottom: 1px solid rgba(20, 34, 22, 0.16);
+    }
+
+    .lcd-badges {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      min-width: 0;
       overflow: hidden;
       white-space: nowrap;
+    }
+
+    .badge {
+      padding: 1px 5px;
+      border-radius: 3px;
+      background: var(--lcd-ink);
+      color: var(--lcd-bg);
+      font-size: 10px;
+      letter-spacing: 0.04em;
+    }
+
+    .badge.shift-on {
+      background: #6d28d9;
+      color: #ffffff;
+    }
+
+    .ans-pill {
+      overflow: hidden;
       text-overflow: ellipsis;
+      color: var(--lcd-muted);
+      font-size: 11px;
+    }
+
+    .lcd-tools {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      flex-shrink: 0;
+    }
+
+    .mini-btn {
+      border: 1px solid rgba(20, 34, 22, 0.28);
+      background: rgba(255, 255, 255, 0.28);
+      color: var(--lcd-ink);
+      border-radius: 4px;
+      padding: 2px 6px;
+      font-family: inherit;
+      font-size: 10px;
+      font-weight: 700;
+      cursor: pointer;
+      touch-action: manipulation;
+    }
+
+    .mini-btn:active {
+      background: rgba(20, 34, 22, 0.18);
+    }
+
+    /* Main LCD display with subtle dot-matrix texture */
+    .lcd-screen-wrap {
+      position: relative;
+      background:
+        radial-gradient(rgba(19, 33, 22, 0.065) 1px, transparent 1px),
+        linear-gradient(180deg, var(--lcd-bg) 0%, var(--lcd-bg-soft) 100%);
+      background-size: 4px 4px, 100% 100%;
     }
 
     .lcd-output {
-      background: var(--lcd-bg);
+      height: clamp(128px, 24dvh, 196px);
+      padding: 10px 12px 18px;
       color: var(--lcd-ink);
-      height: clamp(104px, 21dvh, 185px);
-      padding: 8px 10px;
-      font-size: 15px;
-      font-weight: 700;
-      line-height: 1.38;
-      white-space: pre-wrap;
-      word-break: break-word;
       overflow-y: auto;
       overscroll-behavior: contain;
       -webkit-overflow-scrolling: touch;
       user-select: text;
+      display: flex;
+      flex-direction: column;
+      justify-content: flex-start;
     }
 
     .lcd-output::-webkit-scrollbar,
-    .input-box::-webkit-scrollbar {
-      width: 9px;
+    .input-box::-webkit-scrollbar,
+    .history-list::-webkit-scrollbar {
+      width: 7px;
     }
 
     .lcd-output::-webkit-scrollbar-track,
-    .input-box::-webkit-scrollbar-track {
-      background: var(--lcd-bar);
+    .input-box::-webkit-scrollbar-track,
+    .history-list::-webkit-scrollbar-track {
+      background: rgba(20, 34, 22, 0.08);
     }
 
     .lcd-output::-webkit-scrollbar-thumb,
-    .input-box::-webkit-scrollbar-thumb {
-      background: #849471;
+    .input-box::-webkit-scrollbar-thumb,
+    .history-list::-webkit-scrollbar-thumb {
+      background: #7c8d6a;
       border-radius: 4px;
     }
 
-    .lcd-output::-webkit-scrollbar-thumb:hover,
-    .input-box::-webkit-scrollbar-thumb:hover {
-      background: #677657;
+    .out-expr {
+      font-size: 13px;
+      color: var(--lcd-muted);
+      text-align: right;
+      word-break: break-word;
+      margin-bottom: 4px;
+    }
+
+    .out-result {
+      font-size: clamp(28px, 8vw, 38px);
+      font-weight: 700;
+      text-align: right;
+      line-height: 1.1;
+      word-break: break-all;
+      margin-top: auto;
+      margin-bottom: auto;
+    }
+
+    .out-text {
+      font-size: 14px;
+      font-weight: 600;
+      line-height: 1.45;
+      white-space: pre-wrap;
+      word-break: break-word;
+    }
+
+    .out-error {
+      font-size: 13px;
+      font-weight: 700;
+      line-height: 1.4;
+      color: #7f1d1d;
+      white-space: pre-wrap;
+      word-break: break-word;
+    }
+
+    /* Live microphone audio level bar inside LCD */
+    .mic-meter-wrap {
+      margin-top: 10px;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .mic-dot {
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+      background: #dc2626;
+      animation: blink 0.9s infinite;
+      flex-shrink: 0;
+    }
+
+    @keyframes blink {
+      0%, 100% { opacity: 1; }
+      50% { opacity: 0.25; }
+    }
+
+    .mic-meter {
+      flex: 1;
+      height: 8px;
+      border-radius: 4px;
+      background: rgba(20, 34, 22, 0.16);
+      overflow: hidden;
+    }
+
+    .mic-meter-fill {
+      height: 100%;
+      width: 6%;
+      background: linear-gradient(90deg, #059669, #dc2626);
+      transition: width 0.08s linear;
+    }
+
+    .cancel-link {
+      margin-top: 10px;
+      align-self: flex-start;
+      border: 1px solid var(--lcd-ink);
+      background: transparent;
+      color: var(--lcd-ink);
+      font-family: inherit;
+      font-size: 11px;
+      font-weight: 700;
+      padding: 3px 9px;
+      border-radius: 4px;
+      cursor: pointer;
+    }
+
+    .scroll-cue {
+      position: absolute;
+      bottom: 3px;
+      right: 12px;
+      font-size: 10px;
+      font-weight: 700;
+      color: var(--lcd-muted);
+      background: rgba(202, 215, 181, 0.92);
+      padding: 0 5px;
+      border-radius: 3px;
+      pointer-events: none;
+      opacity: 0;
+      transition: opacity 0.15s ease;
+    }
+
+    .scroll-cue.visible {
+      opacity: 1;
+    }
+
+    .toast {
+      position: absolute;
+      top: 8px;
+      left: 50%;
+      transform: translateX(-50%);
+      background: var(--lcd-ink);
+      color: var(--lcd-bg);
+      font-size: 11px;
+      font-weight: 700;
+      padding: 3px 10px;
+      border-radius: 99px;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.18s ease;
+      z-index: 5;
+    }
+
+    .toast.show {
+      opacity: 1;
+    }
+
+    /* Slide-over History panel inside LCD bezel */
+    .history-panel {
+      position: absolute;
+      inset: 0;
+      background: var(--lcd-bg);
+      color: var(--lcd-ink);
+      display: none;
+      flex-direction: column;
+      z-index: 4;
+    }
+
+    .history-panel.open {
+      display: flex;
+    }
+
+    .history-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 5px 8px;
+      background: var(--lcd-bar);
+      font-size: 11px;
+      font-weight: 700;
+      border-bottom: 1px solid var(--lcd-line);
+    }
+
+    .history-list {
+      flex: 1;
+      overflow-y: auto;
+      padding: 6px;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+
+    .hist-item {
+      text-align: left;
+      border: 1px solid rgba(20, 34, 22, 0.18);
+      background: rgba(255, 255, 255, 0.34);
+      border-radius: 5px;
+      padding: 5px 8px;
+      font-family: inherit;
+      color: var(--lcd-ink);
+      cursor: pointer;
+    }
+
+    .hist-item .h-q {
+      font-size: 11px;
+      color: var(--lcd-muted);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .hist-item .h-a {
+      font-size: 13px;
+      font-weight: 700;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
     }
 
     .lcd-divider {
       height: 1px;
-      background: var(--lcd-divider);
+      background: var(--lcd-line);
     }
 
+    /* Input row with vertically scrollable textarea + microphone button */
     .input-row {
       display: flex;
       align-items: stretch;
       background: var(--lcd-input);
-      border-radius: 0 0 5px 5px;
+      border-radius: 0 0 6px 6px;
       overflow: hidden;
     }
 
     .input-box {
       flex: 1;
-      min-height: 52px;
-      max-height: 80px;
-      height: 54px;
+      height: 52px;
+      min-height: 48px;
       border: 0;
       outline: none;
       resize: none;
       padding: 8px 10px;
-      font-family: "Consolas", "Courier New", monospace;
-      /* 16px prevents automatic page zoom on iOS Safari focus */
-      font-size: 16px;
+      font-family: inherit;
+      font-size: 16px; /* prevents iOS Safari zoom on focus */
       line-height: 1.3;
       background: var(--lcd-input);
       color: var(--lcd-ink);
@@ -172,130 +407,143 @@
     }
 
     .input-box::placeholder {
-      color: #55664e;
+      color: #5a6d54;
+      font-size: 13px;
     }
 
     .mic-btn {
-      width: 48px;
+      width: 52px;
       border: 0;
-      background: #0284c7;
+      border-left: 1px solid rgba(20, 34, 22, 0.16);
+      background: linear-gradient(180deg, #0ea5e9 0%, #0284c7 100%);
       color: #ffffff;
       font-size: 20px;
       cursor: pointer;
+      touch-action: manipulation;
       display: flex;
       align-items: center;
       justify-content: center;
-      transition: background 0.15s ease, transform 0.08s ease;
+      transition: filter 0.12s ease;
     }
 
     .mic-btn:hover {
-      background: #0369a1;
+      filter: brightness(1.08);
     }
 
     .mic-btn.recording {
-      background: #dc2626;
-      animation: pulse 1.1s infinite;
+      background: linear-gradient(180deg, #ef4444 0%, #dc2626 100%);
+      animation: pulse-mic 1s infinite;
     }
 
-    @keyframes pulse {
+    @keyframes pulse-mic {
       0%, 100% { filter: brightness(1); }
       50% { filter: brightness(1.22); }
     }
 
+    /* Clean spacious 5-column keypad with disciplined retro colors */
     .keypad {
       display: grid;
-      grid-template-columns: repeat(6, minmax(0, 1fr));
-      gap: 4px;
+      grid-template-columns: repeat(5, minmax(0, 1fr));
+      gap: 6px;
       flex: 1;
       user-select: none;
       -webkit-user-select: none;
     }
 
     .key {
-      min-height: 40px;
-      height: 100%;
-      max-height: 54px;
-      padding: 0 1px;
-      border-radius: 5px;
-      border-top: 2px solid rgba(255, 255, 255, 0.55);
-      border-left: 2px solid rgba(255, 255, 255, 0.35);
-      border-right: 2px solid rgba(0, 0, 0, 0.32);
-      border-bottom: 4px solid rgba(0, 0, 0, 0.45);
-      font-family: "Consolas", "Roboto Mono", "Courier New", monospace;
-      font-size: clamp(11px, 3vw, 13px);
+      position: relative;
+      min-height: 44px;
+      max-height: 60px;
+      border-radius: 7px;
+      border-top: 2px solid rgba(255, 255, 255, 0.45);
+      border-left: 1px solid rgba(255, 255, 255, 0.25);
+      border-right: 1px solid rgba(0, 0, 0, 0.3);
+      border-bottom: 4px solid rgba(0, 0, 0, 0.48);
+      font-family: inherit;
+      font-size: clamp(13px, 3.6vw, 15px);
       font-weight: 700;
-      letter-spacing: 0;
       cursor: pointer;
       touch-action: manipulation;
       user-select: none;
       -webkit-user-select: none;
-      box-shadow: 0 2px 0 #11161d;
+      box-shadow: 0 2px 0 #101419;
       -webkit-font-smoothing: antialiased;
-      transition: transform 0.05s ease, box-shadow 0.05s ease, filter 0.1s ease;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      line-height: 1.05;
+      transition: transform 0.05s ease, border-bottom-width 0.05s ease, filter 0.1s ease;
+    }
+
+    .key:hover {
+      filter: brightness(1.07);
     }
 
     .key:active {
       transform: translateY(2px);
       border-bottom-width: 2px;
-      box-shadow: 0 1px 0 #11161d;
+      box-shadow: 0 1px 0 #101419;
     }
 
-    .key:hover {
-      filter: brightness(1.09) saturate(1.08);
+    .key .sub {
+      font-size: 9px;
+      font-weight: 600;
+      opacity: 0.65;
+      margin-bottom: 1px;
+      letter-spacing: 0.01em;
     }
 
-    /* Crisp bright white retro digit keys */
+    /* Crisp bright white default digit keys */
     .key.digit {
-      background: linear-gradient(180deg, #ffffff 0%, #edf1f5 100%);
+      background: linear-gradient(180deg, #ffffff 0%, #edf1f6 100%);
       color: #0f172a;
-      font-size: 15px;
+      font-size: clamp(17px, 4.6vw, 20px);
       border-top-color: #ffffff;
-      border-left-color: #f8fafc;
       border-right-color: #94a3b8;
       border-bottom-color: #64748b;
     }
 
-    /* Crisp slate-indigo scientific keys */
+    /* Calm unified slate scientific & utility keys */
     .key.sci {
-      background: linear-gradient(180deg, #4b5a70 0%, #334155 100%);
-      color: #ffffff;
+      background: linear-gradient(180deg, #4f5c70 0%, #374252 100%);
+      color: #f8fafc;
       border-top-color: #7c8da6;
       border-bottom-color: #1e293b;
     }
 
-    /* Vibrant sky-blue constants & memory keys */
-    .key.const {
-      background: linear-gradient(180deg, #0ea5e9 0%, #0284c7 100%);
-      color: #ffffff;
-      border-top-color: #7dd3fc;
-      border-bottom-color: #075985;
+    .key.util {
+      background: linear-gradient(180deg, #414a57 0%, #2d343e 100%);
+      color: #e2e8f0;
+      border-top-color: #64748b;
+      border-bottom-color: #181c22;
     }
 
-    /* Vibrant royal-blue operator keys */
+    /* Shift (2nd) key */
+    .key.shift {
+      background: linear-gradient(180deg, #64748b 0%, #475569 100%);
+      color: #ffffff;
+      border-top-color: #94a3b8;
+      border-bottom-color: #1e293b;
+    }
+
+    .key.shift.active {
+      background: linear-gradient(180deg, #a78bfa 0%, #7c3aed 100%);
+      color: #ffffff;
+      border-top-color: #ddd6fe;
+      border-bottom-color: #4c1d95;
+    }
+
+    /* Clean royal blue arithmetic operators */
     .key.op {
       background: linear-gradient(180deg, #3b82f6 0%, #1d4ed8 100%);
       color: #ffffff;
+      font-size: 19px;
       border-top-color: #93c5fd;
       border-bottom-color: #1e3a8a;
     }
 
-    /* Vibrant violet DEG/RAD toggle */
-    .key.mode {
-      background: linear-gradient(180deg, #8b5cf6 0%, #6d28d9 100%);
-      color: #ffffff;
-      border-top-color: #c4b5fd;
-      border-bottom-color: #4c1d95;
-    }
-
-    /* Crisp vibrant teal scroll keys */
-    .key.scroll {
-      background: linear-gradient(180deg, #14b8a6 0%, #0f766e 100%);
-      color: #ffffff;
-      border-top-color: #5eead4;
-      border-bottom-color: #115e59;
-    }
-
-    /* Vibrant orange DEL key */
+    /* Clear action colors: DEL orange, AC red, = emerald */
     .key.del {
       background: linear-gradient(180deg, #fb923c 0%, #ea580c 100%);
       color: #ffffff;
@@ -303,7 +551,6 @@
       border-bottom-color: #9a3412;
     }
 
-    /* Vibrant crimson-red AC key */
     .key.ac {
       background: linear-gradient(180deg, #f87171 0%, #dc2626 100%);
       color: #ffffff;
@@ -311,115 +558,145 @@
       border-bottom-color: #991b1b;
     }
 
-    /* Vibrant emerald-green = key */
     .key.eq {
       grid-column: span 2;
       background: linear-gradient(180deg, #34d399 0%, #059669 100%);
       color: #052e16;
-      font-size: 17px;
+      font-size: 22px;
       border-top-color: #a7f3d0;
       border-bottom-color: #065f46;
     }
 
+    /* Punchy amber ASK AI bar */
     .ask-ai {
       width: 100%;
-      margin-top: 9px;
-      height: 46px;
-      border-radius: 6px;
+      height: 50px;
+      flex-shrink: 0;
+      border-radius: 8px;
       border-top: 2px solid #fef08a;
-      border-left: 2px solid #fde047;
-      border-right: 2px solid #b45309;
+      border-left: 1px solid #fde047;
+      border-right: 1px solid #b45309;
       border-bottom: 4px solid #92400e;
       background: linear-gradient(180deg, #fcd34d 0%, #f59e0b 100%);
       color: #0f172a;
-      font-family: "Consolas", "Courier New", monospace;
+      font-family: inherit;
       font-size: 15px;
       font-weight: 700;
       letter-spacing: 0.04em;
       cursor: pointer;
-      box-shadow: 0 2px 0 #11161d;
-      -webkit-font-smoothing: antialiased;
-      transition: transform 0.05s ease, box-shadow 0.05s ease, filter 0.1s ease;
-    }
-
-    .ask-ai:hover {
-      filter: brightness(1.07) saturate(1.08);
+      touch-action: manipulation;
+      box-shadow: 0 2px 0 #101419;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
     }
 
     .ask-ai:active {
       transform: translateY(2px);
       border-bottom-width: 2px;
-      box-shadow: 0 1px 0 #11161d;
+    }
+
+    .ask-ai:disabled {
+      opacity: 0.65;
+      cursor: wait;
+    }
+
+    .desktop-hint {
+      display: none;
+      font-size: 11px;
+      font-weight: 600;
+      opacity: 0.72;
     }
 
     .footer {
-      margin-top: 6px;
       text-align: center;
       font-size: 10px;
       color: #94a3b8;
+      line-height: 1.2;
     }
 
-    /* Desktop enhancement: centered retro handheld card */
-    @media (min-width: 520px) {
+    /* Desktop enhancement */
+    @media (min-width: 500px) {
       body {
         align-items: center;
         justify-content: center;
         padding: 18px;
-        background: radial-gradient(circle at top, #313a46 0%, #1a1f25 70%);
+        background: radial-gradient(circle at top, #313a46 0%, #161a20 75%);
       }
 
       .calculator {
-        max-width: 470px;
+        max-width: 440px;
         min-height: auto;
-        border-radius: 14px;
-        padding: 15px;
-        border: 2px solid #595c63;
+        border-radius: 18px;
+        padding: 16px;
+        border: 2px solid #525965;
         box-shadow:
-          0 26px 60px rgba(0, 0, 0, 0.6),
-          inset 0 2px 1px rgba(255, 255, 255, 0.16),
-          inset 0 -3px 4px rgba(0, 0, 0, 0.45);
+          0 28px 64px rgba(0, 0, 0, 0.62),
+          inset 0 2px 1px rgba(255, 255, 255, 0.14);
       }
 
       .keypad {
-        gap: 5px;
         flex: 0;
+        gap: 7px;
       }
 
       .key {
-        height: 44px;
-        font-size: 13px;
+        height: 50px;
       }
 
       .lcd-output {
-        height: 180px;
-        font-size: 16px;
+        height: 175px;
       }
+    }
 
-      .footer {
-        font-size: 11px;
+    @media (pointer: fine) {
+      .desktop-hint {
+        display: inline;
       }
     }
   </style>
 </head>
 <body>
   <main class="calculator" aria-label="AI Scientific Calculator">
-    <div class="brand">
-      <strong>AI Scientific</strong>
-    </div>
-
     <section class="lcd-bezel">
-      <div class="lcd-status">
-        <span id="statusLeft">DEG | Ans=0</span>
-        <span id="statusRight">gemini-3.5-flash-lite</span>
+      <div class="lcd-top">
+        <div class="lcd-badges">
+          <span id="modeBadge" class="badge">DEG</span>
+          <span id="shiftBadge" class="badge shift-on" style="display:none;">2ND</span>
+          <span id="ansPill" class="ans-pill">Ans = 0</span>
+        </div>
+        <div class="lcd-tools">
+          <button id="histBtn" class="mini-btn" type="button" title="History" aria-label="History">HIST</button>
+          <button id="copyBtn" class="mini-btn" type="button" title="Copy result" aria-label="Copy result">COPY</button>
+        </div>
       </div>
-      <div id="lcdOutput" class="lcd-output" role="log" aria-live="polite"></div>
+
+      <div class="lcd-screen-wrap">
+        <div id="toast" class="toast" role="status">Copied!</div>
+        <div id="lcdOutput" class="lcd-output" role="log" aria-live="polite"></div>
+        <div id="scrollCue" class="scroll-cue">▼ scroll</div>
+
+        <div id="historyPanel" class="history-panel" aria-label="Calculation history">
+          <div class="history-head">
+            <span>HISTORY</span>
+            <div>
+              <button id="clearHistBtn" class="mini-btn" type="button">CLEAR</button>
+              <button id="closeHistBtn" class="mini-btn" type="button">CLOSE</button>
+            </div>
+          </div>
+          <div id="historyList" class="history-list"></div>
+        </div>
+      </div>
+
       <div class="lcd-divider"></div>
+
       <div class="input-row">
         <textarea
           id="calcInput"
           class="input-box"
           rows="2"
-          placeholder="Type math or ask a question..."
+          placeholder="Enter math or tap mic to ask..."
           aria-label="Calculator input"
         ></textarea>
         <button
@@ -433,88 +710,105 @@
     </section>
 
     <section class="keypad" aria-label="Scientific keypad">
-      <button class="key mode" id="modeBtn" data-key="DEG">DEG</button>
-      <button class="key sci" data-key="sin(">sin(</button>
-      <button class="key sci" data-key="cos(">cos(</button>
-      <button class="key sci" data-key="tan(">tan(</button>
-      <button class="key sci" data-key="log(">log(</button>
-      <button class="key sci" data-key="ln(">ln(</button>
+      <!-- Row 1: utility -->
+      <button class="key shift" id="shiftBtn" type="button">2nd</button>
+      <button class="key util" id="modeBtn" type="button" data-action="mode">DEG</button>
+      <button class="key util" type="button" data-insert="Ans">Ans</button>
+      <button class="key util" type="button" data-insert="(">(</button>
+      <button class="key util" type="button" data-insert=")">)</button>
 
-      <button class="key const" data-key="Ans">Ans</button>
-      <button class="key sci" data-key="asin(">asin(</button>
-      <button class="key sci" data-key="acos(">acos(</button>
-      <button class="key sci" data-key="atan(">atan(</button>
-      <button class="key sci" data-key="exp(">exp(</button>
-      <button class="key sci" data-key="10^(">10^x</button>
+      <!-- Row 2: trig & logs (flip with 2nd) -->
+      <button class="key sci" type="button" data-pri="sin(" data-pri-label="sin" data-sec="asin(" data-sec-label="sin⁻¹"><span class="sub">sin⁻¹</span><span class="lbl">sin</span></button>
+      <button class="key sci" type="button" data-pri="cos(" data-pri-label="cos" data-sec="acos(" data-sec-label="cos⁻¹"><span class="sub">cos⁻¹</span><span class="lbl">cos</span></button>
+      <button class="key sci" type="button" data-pri="tan(" data-pri-label="tan" data-sec="atan(" data-sec-label="tan⁻¹"><span class="sub">tan⁻¹</span><span class="lbl">tan</span></button>
+      <button class="key sci" type="button" data-pri="log(" data-pri-label="log" data-sec="10^(" data-sec-label="10ˣ"><span class="sub">10ˣ</span><span class="lbl">log</span></button>
+      <button class="key sci" type="button" data-pri="ln(" data-pri-label="ln" data-sec="exp(" data-sec-label="eˣ"><span class="sub">eˣ</span><span class="lbl">ln</span></button>
 
-      <button class="key const" data-key="pi">pi</button>
-      <button class="key sci" data-key="sinh(">sinh(</button>
-      <button class="key sci" data-key="cosh(">cosh(</button>
-      <button class="key sci" data-key="tanh(">tanh(</button>
-      <button class="key sci" data-key="sqrt(">sqrt(</button>
-      <button class="key sci" data-key="cbrt(">cbrt(</button>
+      <!-- Row 3: roots, powers, constants (flip with 2nd) -->
+      <button class="key sci" type="button" data-pri="sqrt(" data-pri-label="√" data-sec="cbrt(" data-sec-label="∛"><span class="sub">∛</span><span class="lbl">√</span></button>
+      <button class="key sci" type="button" data-pri="^2" data-pri-label="x²" data-sec="^(-1)" data-sec-label="x⁻¹"><span class="sub">x⁻¹</span><span class="lbl">x²</span></button>
+      <button class="key sci" type="button" data-pri="^" data-pri-label="xʸ" data-sec="fact(" data-sec-label="n!"><span class="sub">n!</span><span class="lbl">xʸ</span></button>
+      <button class="key sci" type="button" data-pri="pi" data-pri-label="π" data-sec="e" data-sec-label="e"><span class="sub">e</span><span class="lbl">π</span></button>
+      <button class="key sci" type="button" data-pri="%" data-pri-label="mod" data-sec="abs(" data-sec-label="|x|"><span class="sub">|x|</span><span class="lbl">mod</span></button>
 
-      <button class="key const" data-key="e">e</button>
-      <button class="key sci" data-key="^2">x²</button>
-      <button class="key sci" data-key="^(-1)">x⁻¹</button>
-      <button class="key op" data-key="^">^</button>
-      <button class="key sci" data-key="fact(">fact(</button>
-      <button class="key sci" data-key="abs(">abs(</button>
+      <!-- Row 4 -->
+      <button class="key digit" type="button" data-insert="7">7</button>
+      <button class="key digit" type="button" data-insert="8">8</button>
+      <button class="key digit" type="button" data-insert="9">9</button>
+      <button class="key del" type="button" data-action="del">DEL</button>
+      <button class="key ac" type="button" data-action="ac">AC</button>
 
-      <button class="key sci" data-key="comb(">comb(</button>
-      <button class="key sci" data-key="perm(">perm(</button>
-      <button class="key sci" data-key="gcd(">gcd(</button>
-      <button class="key op" data-key="(">(</button>
-      <button class="key op" data-key=")">)</button>
-      <button class="key const" data-key=",">,</button>
+      <!-- Row 5 -->
+      <button class="key digit" type="button" data-insert="4">4</button>
+      <button class="key digit" type="button" data-insert="5">5</button>
+      <button class="key digit" type="button" data-insert="6">6</button>
+      <button class="key op" type="button" data-insert="×">×</button>
+      <button class="key op" type="button" data-insert="÷">÷</button>
 
-      <button class="key digit" data-key="7">7</button>
-      <button class="key digit" data-key="8">8</button>
-      <button class="key digit" data-key="9">9</button>
-      <button class="key del" data-key="DEL">DEL</button>
-      <button class="key ac" data-key="AC">AC</button>
-      <button class="key op" data-key="%">%</button>
+      <!-- Row 6 -->
+      <button class="key digit" type="button" data-insert="1">1</button>
+      <button class="key digit" type="button" data-insert="2">2</button>
+      <button class="key digit" type="button" data-insert="3">3</button>
+      <button class="key op" type="button" data-insert="+">+</button>
+      <button class="key op" type="button" data-insert="−">−</button>
 
-      <button class="key digit" data-key="4">4</button>
-      <button class="key digit" data-key="5">5</button>
-      <button class="key digit" data-key="6">6</button>
-      <button class="key op" data-key="*">*</button>
-      <button class="key op" data-key="/">/</button>
-      <button class="key scroll" data-key="UP">UP</button>
-
-      <button class="key digit" data-key="1">1</button>
-      <button class="key digit" data-key="2">2</button>
-      <button class="key digit" data-key="3">3</button>
-      <button class="key op" data-key="+">+</button>
-      <button class="key op" data-key="-">-</button>
-      <button class="key scroll" data-key="DOWN">DOWN</button>
-
-      <button class="key digit" data-key="0">0</button>
-      <button class="key digit" data-key=".">.</button>
-      <button class="key sci" data-key="floor(">floor(</button>
-      <button class="key sci" data-key="ceil(">ceil(</button>
-      <button class="key eq" data-key="=">=</button>
+      <!-- Row 7 -->
+      <button class="key digit" type="button" data-insert="0">0</button>
+      <button class="key digit" type="button" data-insert=".">.</button>
+      <button class="key util" type="button" data-action="scroll-toggle" title="Scroll output">▼▲</button>
+      <button class="key eq" type="button" data-action="eq">=</button>
     </section>
 
-    <button id="askAiBtn" class="ask-ai" type="button">ASK AI  (Ctrl+Enter)</button>
-    <div class="footer">Enter = Calculate &bull; Ctrl+Enter = ASK AI &bull; Shift+Enter = New Line</div>
+    <button id="askAiBtn" class="ask-ai" type="button">
+      <span>ASK AI</span>
+      <span class="desktop-hint">(Ctrl+Enter)</span>
+    </button>
+    <div id="footerHint" class="footer">Tap microphone to ask &bull; Press 2nd for more functions</div>
   </main>
 
   <script>
     const outputEl = document.getElementById("lcdOutput");
+    const scrollCueEl = document.getElementById("scrollCue");
     const inputEl = document.getElementById("calcInput");
-    const statusLeftEl = document.getElementById("statusLeft");
-    const statusRightEl = document.getElementById("statusRight");
+    const modeBadgeEl = document.getElementById("modeBadge");
+    const shiftBadgeEl = document.getElementById("shiftBadge");
+    const ansPillEl = document.getElementById("ansPill");
+    const shiftBtn = document.getElementById("shiftBtn");
     const modeBtn = document.getElementById("modeBtn");
     const micBtn = document.getElementById("micBtn");
     const askAiBtn = document.getElementById("askAiBtn");
+    const copyBtn = document.getElementById("copyBtn");
+    const histBtn = document.getElementById("histBtn");
+    const closeHistBtn = document.getElementById("closeHistBtn");
+    const clearHistBtn = document.getElementById("clearHistBtn");
+    const historyPanel = document.getElementById("historyPanel");
+    const historyListEl = document.getElementById("historyList");
+    const toastEl = document.getElementById("toast");
+
+    const isDesktopPointer = window.matchMedia("(pointer: fine)").matches;
+    const HISTORY_KEY = "ai_sci_calc_history_v1";
+    const MAX_REC_MS = 30000;
 
     let angleMode = "DEG";
+    let shiftMode = false;
     let lastAns = 0;
+    let lastCopyText = "";
     let busy = false;
-    let recognition = null;
-    let listening = false;
-    const isDesktopPointer = window.matchMedia("(pointer: fine)").matches;
+    let abortCtrl = null;
+    let thinkingTimer = null;
+    let toastTimer = null;
+    let scrollAtBottom = false;
+
+    // Audio recording state (MediaRecorder -> Gemini native audio)
+    let mediaRecorder = null;
+    let mediaStream = null;
+    let audioChunks = [];
+    let recTimer = null;
+    let recAutoStop = null;
+    let recStartTs = 0;
+    let audioCtx = null;
+    let meterRaf = null;
+    let isRecording = false;
 
     function haptic(ms = 10) {
       if (navigator.vibrate) {
@@ -522,26 +816,108 @@
       }
     }
 
-    const DEFAULT_TEXT =
-      "Hello Manmit!\n\n" +
-      "Tap microphone to ask,\n" +
-      "or enter a sum (= / Enter).\n" +
-      "ASK AI: Ctrl+Enter.";
-
-    function show(text) {
-      outputEl.textContent = text;
-      outputEl.scrollTop = 0;
+    function escapeHtml(str) {
+      return String(str)
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;");
     }
 
-    function updateStatus(modelText) {
+    function showToast(msg) {
+      toastEl.textContent = msg;
+      toastEl.classList.add("show");
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => toastEl.classList.remove("show"), 1300);
+    }
+
+    function updateScrollCue() {
+      const canScroll = outputEl.scrollHeight - outputEl.clientHeight > 6;
+      const nearBottom = outputEl.scrollTop + outputEl.clientHeight >= outputEl.scrollHeight - 6;
+      scrollCueEl.classList.toggle("visible", canScroll && !nearBottom);
+    }
+
+    outputEl.addEventListener("scroll", updateScrollCue);
+
+    function renderWelcome() {
+      lastCopyText = "";
+      outputEl.innerHTML =
+        `<div class="out-text">` +
+        `<strong>Hello Manmit!</strong>\n\n` +
+        `Tap microphone to ask,\n` +
+        `or enter a sum (= / Enter).` +
+        `</div>`;
+      outputEl.scrollTop = 0;
+      requestAnimationFrame(updateScrollCue);
+    }
+
+    function renderCalcResult(expr, result) {
+      lastCopyText = result;
+      outputEl.innerHTML =
+        `<div class="out-expr">${escapeHtml(expr)} =</div>` +
+        `<div class="out-result">${escapeHtml(result)}</div>`;
+      outputEl.scrollTop = 0;
+      requestAnimationFrame(updateScrollCue);
+    }
+
+    function renderText(text, isError = false) {
+      lastCopyText = text;
+      const cls = isError ? "out-error" : "out-text";
+      outputEl.innerHTML = `<div class="${cls}">${escapeHtml(text)}</div>`;
+      outputEl.scrollTop = 0;
+      requestAnimationFrame(updateScrollCue);
+    }
+
+    function renderThinking() {
+      stopThinkingAnim();
+      let dots = 1;
+      outputEl.innerHTML =
+        `<div class="out-text" id="thinkLabel">Thinking.</div>` +
+        `<button class="cancel-link" id="cancelAiBtn" type="button">Cancel</button>`;
+      document.getElementById("cancelAiBtn")?.addEventListener("click", () => {
+        if (abortCtrl) abortCtrl.abort();
+      });
+      thinkingTimer = setInterval(() => {
+        const el = document.getElementById("thinkLabel");
+        if (!el) return;
+        dots = (dots % 3) + 1;
+        el.textContent = "Thinking" + ".".repeat(dots);
+      }, 360);
+      requestAnimationFrame(updateScrollCue);
+    }
+
+    function stopThinkingAnim() {
+      if (thinkingTimer) {
+        clearInterval(thinkingTimer);
+        thinkingTimer = null;
+      }
+    }
+
+    function updateStatus() {
       const formattedAns = Number.isFinite(lastAns)
         ? Number(lastAns.toPrecision(6)).toString()
         : "0";
-      statusLeftEl.textContent = `${angleMode} | Ans=${formattedAns}`;
+      modeBadgeEl.textContent = angleMode;
       modeBtn.textContent = angleMode;
-      if (modelText) {
-        statusRightEl.textContent = modelText;
-      }
+      ansPillEl.textContent = `Ans = ${formattedAns}`;
+      shiftBadgeEl.style.display = shiftMode ? "inline-block" : "none";
+      shiftBtn.classList.toggle("active", shiftMode);
+    }
+
+    function setShift(enabled) {
+      shiftMode = enabled;
+      document.querySelectorAll(".key.sci").forEach((btn) => {
+        const lbl = btn.querySelector(".lbl");
+        const sub = btn.querySelector(".sub");
+        if (!lbl || !sub) return;
+        if (shiftMode) {
+          lbl.textContent = btn.dataset.secLabel;
+          sub.textContent = btn.dataset.priLabel;
+        } else {
+          lbl.textContent = btn.dataset.priLabel;
+          sub.textContent = btn.dataset.secLabel;
+        }
+      });
+      updateStatus();
     }
 
     function insertAtCursor(text) {
@@ -552,7 +928,6 @@
       inputEl.value = before + text + after;
       const pos = start + text.length;
       inputEl.setSelectionRange(pos, pos);
-      // Avoid popping up Chrome mobile soft keyboard when using calculator buttons.
       if (isDesktopPointer) inputEl.focus();
       inputEl.scrollTop = inputEl.scrollHeight;
     }
@@ -570,81 +945,219 @@
       if (isDesktopPointer) inputEl.focus();
     }
 
+    // Translate pretty LCD symbols to Python AST expression syntax.
+    function toPythonExpr(raw) {
+      return raw
+        .replace(/×/g, "*")
+        .replace(/÷/g, "/")
+        .replace(/−/g, "-")
+        .replace(/π/g, "pi")
+        .replace(/√\(/g, "sqrt(")
+        .replace(/∛\(/g, "cbrt(");
+    }
+
+    // History stored safely in localStorage.
+    function loadHistory() {
+      try {
+        return JSON.parse(localStorage.getItem(HISTORY_KEY) || "[]");
+      } catch (_) {
+        return [];
+      }
+    }
+
+    function saveHistory(query, answer, kind) {
+      const items = loadHistory();
+      items.unshift({ q: query, a: answer, kind });
+      if (items.length > 20) items.length = 20;
+      try {
+        localStorage.setItem(HISTORY_KEY, JSON.stringify(items));
+      } catch (_) {}
+    }
+
+    function renderHistory() {
+      const items = loadHistory();
+      if (!items.length) {
+        historyListEl.innerHTML = `<div class="out-text" style="opacity:.7;padding:8px;">No history yet.</div>`;
+        return;
+      }
+      historyListEl.innerHTML = items
+        .map(
+          (item, i) =>
+            `<button class="hist-item" type="button" data-idx="${i}">` +
+            `<div class="h-q">${escapeHtml(item.q)}</div>` +
+            `<div class="h-a">${escapeHtml(item.a.split("\n")[0])}</div>` +
+            `</button>`
+        )
+        .join("");
+      historyListEl.querySelectorAll(".hist-item").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          const item = items[Number(btn.dataset.idx)];
+          if (!item) return;
+          inputEl.value = item.q;
+          if (item.kind === "calc") {
+            renderCalcResult(item.q, item.a);
+          } else {
+            renderText(item.a);
+          }
+          historyPanel.classList.remove("open");
+        });
+      });
+    }
+
     async function evaluateExpression() {
-      const expr = inputEl.value.trim();
-      if (!expr) return;
+      const displayExpr = inputEl.value.trim();
+      if (!displayExpr) return;
+      const pyExpr = toPythonExpr(displayExpr);
       try {
         const res = await fetch("/api/index?route=calculate", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ expression: expr, mode: angleMode, ans: lastAns }),
+          body: JSON.stringify({ expression: pyExpr, mode: angleMode, ans: lastAns }),
         });
         const data = await res.json();
         if (data.ok) {
           lastAns = Number(data.result);
           updateStatus();
-          show(`${expr}\n= ${data.result}`);
+          renderCalcResult(displayExpr, data.result);
+          saveHistory(displayExpr, data.result, "calc");
         } else {
-          show(data.error || "Math error.\nFor words, press ASK AI.");
+          renderText(data.error || "Math error.\nFor words, tap ASK AI.", true);
         }
       } catch (err) {
-        show(`Network error:\n${err.message}`);
+        renderText(`Network error:\n${err.message}`, true);
       }
     }
 
-    async function askAi(overrideQuestion) {
-      const question = (overrideQuestion ?? inputEl.value).trim();
-      if (!question || busy) return;
+    async function sendAiRequest(payload, labelForHistory) {
+      if (busy) return;
       busy = true;
-      show("Thinking...");
+      askAiBtn.disabled = true;
+      abortCtrl = new AbortController();
+      renderThinking();
       try {
         const res = await fetch("/api/index?route=ask", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ question }),
+          body: JSON.stringify(payload),
+          signal: abortCtrl.signal,
         });
         const data = await res.json();
-        if (data.model) updateStatus(data.model);
+        stopThinkingAnim();
         if (data.ok) {
-          show(data.answer);
+          if (data.heard) {
+            inputEl.value = data.heard;
+            renderText(`Heard: ${data.heard}\n\n${data.answer}`);
+            saveHistory(data.heard, data.answer, "ai");
+          } else {
+            renderText(data.answer);
+            saveHistory(labelForHistory || payload.question || "Voice question", data.answer, "ai");
+          }
         } else {
-          show(data.error || "AI error: request failed.");
+          renderText(data.error || "AI error: request failed.", true);
         }
       } catch (err) {
-        show(`AI network error:\n${err.message}`);
+        stopThinkingAnim();
+        if (err.name === "AbortError") {
+          renderText("Cancelled.");
+        } else {
+          renderText(`AI network error:\n${err.message}`, true);
+        }
       } finally {
+        stopThinkingAnim();
         busy = false;
+        abortCtrl = null;
+        askAiBtn.disabled = false;
       }
     }
 
-    function handleKey(k) {
-      haptic(10);
-      if (k === "DEG") {
-        angleMode = angleMode === "DEG" ? "RAD" : "DEG";
-        updateStatus();
-        show(`Angle mode: ${angleMode}`);
-      } else if (k === "AC") {
-        inputEl.value = "";
-        show("");
-        if (isDesktopPointer) inputEl.focus();
-      } else if (k === "DEL") {
-        backspaceAtCursor();
-      } else if (k === "UP") {
-        outputEl.scrollTop -= 28;
-      } else if (k === "DOWN") {
-        outputEl.scrollTop += 28;
-      } else if (k === "=") {
-        evaluateExpression();
-      } else {
-        insertAtCursor(k);
+    function askAi() {
+      const question = inputEl.value.trim();
+      if (!question) {
+        renderText("Type a question or tap mic first.");
+        return;
       }
+      sendAiRequest({ question }, question);
     }
 
-    document.querySelectorAll(".key").forEach((btn) => {
-      btn.addEventListener("click", () => handleKey(btn.dataset.key));
+    // Keypad listeners
+    shiftBtn.addEventListener("click", () => {
+      haptic(12);
+      setShift(!shiftMode);
     });
 
-    askAiBtn.addEventListener("click", () => askAi());
+    document.querySelectorAll(".key.sci").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        haptic(10);
+        const val = shiftMode ? btn.dataset.sec : btn.dataset.pri;
+        insertAtCursor(val);
+        if (shiftMode) setShift(false);
+      });
+    });
+
+    document.querySelectorAll(".key[data-insert]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        haptic(10);
+        insertAtCursor(btn.dataset.insert);
+      });
+    });
+
+    document.querySelectorAll(".key[data-action]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        haptic(10);
+        const action = btn.dataset.action;
+        if (action === "mode") {
+          angleMode = angleMode === "DEG" ? "RAD" : "DEG";
+          updateStatus();
+          showToast(`Mode: ${angleMode}`);
+        } else if (action === "del") {
+          backspaceAtCursor();
+        } else if (action === "ac") {
+          inputEl.value = "";
+          historyPanel.classList.remove("open");
+          renderWelcome();
+          if (isDesktopPointer) inputEl.focus();
+        } else if (action === "eq") {
+          evaluateExpression();
+        } else if (action === "scroll-toggle") {
+          if (scrollAtBottom) {
+            outputEl.scrollTop = 0;
+          } else {
+            outputEl.scrollTop = outputEl.scrollHeight;
+          }
+          scrollAtBottom = !scrollAtBottom;
+          updateScrollCue();
+        }
+      });
+    });
+
+    askAiBtn.addEventListener("click", () => {
+      haptic(14);
+      askAi();
+    });
+
+    copyBtn.addEventListener("click", async () => {
+      if (!lastCopyText) return;
+      haptic(10);
+      try {
+        await navigator.clipboard.writeText(lastCopyText);
+        showToast("Copied!");
+      } catch (_) {
+        showToast("Select text to copy");
+      }
+    });
+
+    histBtn.addEventListener("click", () => {
+      haptic(10);
+      const opening = !historyPanel.classList.contains("open");
+      if (opening) renderHistory();
+      historyPanel.classList.toggle("open", opening);
+    });
+
+    closeHistBtn.addEventListener("click", () => historyPanel.classList.remove("open"));
+    clearHistBtn.addEventListener("click", () => {
+      try { localStorage.removeItem(HISTORY_KEY); } catch (_) {}
+      renderHistory();
+    });
 
     inputEl.addEventListener("keydown", (e) => {
       if (e.key === "Enter" && e.ctrlKey) {
@@ -656,83 +1169,196 @@
       }
     });
 
-    // Browser microphone voice input via Web Speech API (Chrome, Edge, Safari).
-    const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
-
-    function setMicState(isListening) {
-      listening = isListening;
-      micBtn.classList.toggle("recording", isListening);
-      micBtn.textContent = isListening ? "⏹" : "🎤";
-      micBtn.title = isListening ? "Tap to stop listening" : "Tap microphone to ask";
+    // Reliable cross-browser microphone using MediaRecorder + Gemini native audio.
+    function pickMimeType() {
+      const candidates = [
+        "audio/webm;codecs=opus",
+        "audio/webm",
+        "audio/mp4",
+        "audio/ogg;codecs=opus",
+        "audio/ogg",
+      ];
+      if (typeof MediaRecorder === "undefined") return "";
+      for (const type of candidates) {
+        if (MediaRecorder.isTypeSupported(type)) return type;
+      }
+      return "";
     }
 
-    micBtn.addEventListener("click", () => {
-      haptic(25);
-      if (busy) return;
-      if (window.location.protocol === "file:") {
-        show(
-          "Voice input requires HTTPS\n" +
-          "or http://localhost.\n" +
-          "Deploy to Vercel to use the mic."
+    function cleanupMic() {
+      if (recTimer) { clearInterval(recTimer); recTimer = null; }
+      if (recAutoStop) { clearTimeout(recAutoStop); recAutoStop = null; }
+      if (meterRaf) { cancelAnimationFrame(meterRaf); meterRaf = null; }
+      if (audioCtx) {
+        try { audioCtx.close(); } catch (_) {}
+        audioCtx = null;
+      }
+      if (mediaStream) {
+        mediaStream.getTracks().forEach((t) => t.stop());
+        mediaStream = null;
+      }
+      isRecording = false;
+      micBtn.classList.remove("recording");
+      micBtn.textContent = "🎤";
+      micBtn.title = "Tap microphone to ask";
+    }
+
+    function blobToBase64(blob) {
+      return new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onloadend = () => {
+          const result = String(reader.result || "");
+          const idx = result.indexOf(",");
+          resolve(idx >= 0 ? result.slice(idx + 1) : result);
+        };
+        reader.onerror = () => reject(new Error("Could not read recorded audio."));
+        reader.readAsDataURL(blob);
+      });
+    }
+
+    function startAudioMeter(stream) {
+      try {
+        const AC = window.AudioContext || window.webkitAudioContext;
+        if (!AC) return;
+        audioCtx = new AC();
+        const source = audioCtx.createMediaStreamSource(stream);
+        const analyser = audioCtx.createAnalyser();
+        analyser.fftSize = 256;
+        source.connect(analyser);
+        const data = new Uint8Array(analyser.frequencyBinCount);
+        const tick = () => {
+          if (!isRecording) return;
+          analyser.getByteFrequencyData(data);
+          let sum = 0;
+          for (let i = 0; i < data.length; i++) sum += data[i];
+          const avg = sum / data.length;
+          const pct = Math.max(6, Math.min(100, Math.round(avg * 1.9)));
+          const fill = document.getElementById("micMeterFill");
+          if (fill) fill.style.width = `${pct}%`;
+          meterRaf = requestAnimationFrame(tick);
+        };
+        tick();
+      } catch (_) {}
+    }
+
+    async function startRecording() {
+      if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+        renderText(
+          "Microphone requires HTTPS\n" +
+          "and a modern browser\n" +
+          "(Chrome, Edge, Safari, Firefox).",
+          true
         );
         return;
       }
-      if (!SpeechRecognition) {
-        show("Voice input is not supported\nin this browser.\nUse Chrome, Edge, or Safari.");
+      if (typeof MediaRecorder === "undefined") {
+        renderText("Audio recording is not supported in this browser.", true);
         return;
       }
-      if (listening && recognition) {
-        recognition.stop();
-        return;
-      }
-      recognition = new SpeechRecognition();
-      recognition.lang = "en-US";
-      recognition.interimResults = false;
-      recognition.maxAlternatives = 1;
-
-      recognition.onstart = () => {
-        setMicState(true);
-        show("Listening...\nSpeak your question now.");
-      };
-      recognition.onresult = (event) => {
-        const transcript = event.results?.[0]?.[0]?.transcript?.trim() || "";
-        if (!transcript) {
-          show("No speech detected.\nPlease try again.");
-          return;
-        }
-        inputEl.value = transcript;
-        askAi(transcript);
-      };
-      recognition.onerror = (event) => {
-        if (event.error === "not-allowed" || event.error === "service-not-allowed") {
-          show("Microphone blocked.\nAllow mic permission in browser\nsite settings and try again.");
-        } else if (event.error === "no-speech") {
-          show("No speech detected.\nCheck your default mic in\nWindows Sound settings.");
-        } else if (event.error === "audio-capture") {
-          show("No microphone found.\nConnect or enable a mic.");
-        } else {
-          show(`Mic error: ${event.error}`);
-        }
-      };
-      recognition.onend = () => {
-        setMicState(false);
-      };
 
       try {
-        recognition.start();
+        mediaStream = await navigator.mediaDevices.getUserMedia({ audio: true });
       } catch (err) {
-        setMicState(false);
-        show(`Mic error:\n${err.message}`);
+        if (err.name === "NotAllowedError" || err.name === "PermissionDeniedError") {
+          renderText(
+            "Microphone blocked.\n" +
+            "Tap the lock/settings icon in\n" +
+            "Chrome's address bar and allow\n" +
+            "Microphone, then try again.",
+            true
+          );
+        } else if (err.name === "NotFoundError" || err.name === "DevicesNotFoundError") {
+          renderText("No microphone detected on this device.", true);
+        } else {
+          renderText(`Mic error: ${err.message}`, true);
+        }
+        return;
       }
+
+      audioChunks = [];
+      const chosenMime = pickMimeType();
+      try {
+        mediaRecorder = chosenMime
+          ? new MediaRecorder(mediaStream, { mimeType: chosenMime })
+          : new MediaRecorder(mediaStream);
+      } catch (err) {
+        cleanupMic();
+        renderText(`Mic recorder error: ${err.message}`, true);
+        return;
+      }
+
+      mediaRecorder.ondataavailable = (e) => {
+        if (e.data && e.data.size > 0) audioChunks.push(e.data);
+      };
+
+      mediaRecorder.onstop = async () => {
+        const mime = mediaRecorder?.mimeType || chosenMime || "audio/webm";
+        const blob = new Blob(audioChunks, { type: mime });
+        cleanupMic();
+        if (blob.size < 400) {
+          renderText("Recording too short.\nHold a second longer and try again.", true);
+          return;
+        }
+        try {
+          const b64 = await blobToBase64(blob);
+          sendAiRequest(
+            { audio_base64: b64, mime_type: mime },
+            "Voice question"
+          );
+        } catch (err) {
+          renderText(`Audio error: ${err.message}`, true);
+        }
+      };
+
+      mediaRecorder.start(200);
+      isRecording = true;
+      recStartTs = Date.now();
+      micBtn.classList.add("recording");
+      micBtn.textContent = "⏹";
+      micBtn.title = "Tap to stop and ask AI";
+
+      outputEl.innerHTML =
+        `<div class="out-text">` +
+        `<strong id="recClock">Listening 0:00</strong>\n` +
+        `Speak clearly, then tap ⏹.` +
+        `</div>` +
+        `<div class="mic-meter-wrap">` +
+        `<span class="mic-dot"></span>` +
+        `<div class="mic-meter"><div id="micMeterFill" class="mic-meter-fill"></div></div>` +
+        `</div>`;
+
+      recTimer = setInterval(() => {
+        const el = document.getElementById("recClock");
+        if (!el) return;
+        const sec = Math.floor((Date.now() - recStartTs) / 1000);
+        el.textContent = `Listening 0:${String(sec).padStart(2, "0")}`;
+      }, 250);
+
+      recAutoStop = setTimeout(() => {
+        if (isRecording && mediaRecorder && mediaRecorder.state === "recording") {
+          mediaRecorder.stop();
+        }
+      }, MAX_REC_MS);
+
+      startAudioMeter(mediaStream);
+    }
+
+    micBtn.addEventListener("click", () => {
+      haptic(22);
+      if (busy) return;
+      if (isRecording && mediaRecorder && mediaRecorder.state === "recording") {
+        mediaRecorder.stop();
+        return;
+      }
+      startRecording();
     });
 
-    // Load active model name from backend (never exposes API key).
+    // Check backend status on load (never exposes API key).
     fetch("/api/index?route=ask")
       .then((r) => r.json())
       .then((d) => {
-        if (d.model) updateStatus(d.model);
         if (d.configured === false) {
-          show(
+          renderText(
             "Hello Manmit!\n\n" +
             "Set GEMINI_API_KEY in Vercel\n" +
             "Environment Variables to\n" +
@@ -743,7 +1369,7 @@
       .catch(() => {});
 
     updateStatus();
-    show(DEFAULT_TEXT);
+    renderWelcome();
     if (isDesktopPointer) inputEl.focus();
   </script>
 </body>

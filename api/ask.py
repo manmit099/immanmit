@@ -103,9 +103,47 @@ def _parse_http_error(err, api_key):
     return _sanitize("\n".join(parts), api_key)
 
 
-def _call_gemini(question, key, active_model, timeout=25):
+ALLOWED_AUDIO_MIMES = {
+    "audio/webm",
+    "audio/mp4",
+    "audio/ogg",
+    "audio/wav",
+    "audio/mpeg",
+    "audio/aac",
+    "audio/flac",
+}
+MAX_AUDIO_B64_LEN = 3_800_000  # safely under Vercel 4.5 MB request body limit
+
+
+def _normalize_mime(mime_type):
+    base = str(mime_type or "audio/webm").split(";", 1)[0].strip().lower()
+    if base == "audio/x-wav":
+        base = "audio/wav"
+    if base in ("audio/x-m4a", "audio/m4a"):
+        base = "audio/mp4"
+    return base if base in ALLOWED_AUDIO_MIMES else "audio/webm"
+
+
+def _call_gemini(question, key, active_model, timeout=25, audio_b64=None, mime_type="audio/webm"):
     encoded_model = urllib.parse.quote(active_model, safe="-._")
     url = f"{API_BASE}/{encoded_model}:generateContent"
+
+    if audio_b64:
+        clean_mime = _normalize_mime(mime_type)
+        parts = [
+            {
+                "text": (
+                    "Listen carefully to the user's spoken question. "
+                    "If the audio is silent, blank, or has no clear spoken words, "
+                    "reply ONLY with: Could not hear a question. Please try again. "
+                    "Otherwise put 'Heard: <exact spoken question>' on the first line, "
+                    "then give a short plain-text step-by-step answer with no markdown or LaTeX."
+                )
+            },
+            {"inlineData": {"mimeType": clean_mime, "data": audio_b64}},
+        ]
+    else:
+        parts = [{"text": question}]
 
     body = {
         "systemInstruction": {
@@ -119,7 +157,7 @@ def _call_gemini(question, key, active_model, timeout=25):
                 }
             ]
         },
-        "contents": [{"parts": [{"text": question}]}],
+        "contents": [{"parts": parts}],
     }
     if active_model.startswith("gemini-3"):
         body["generationConfig"] = {"thinkingConfig": {"thinkingLevel": "low"}}
@@ -171,13 +209,16 @@ def _call_gemini(question, key, active_model, timeout=25):
     return False, "No answer", 502
 
 
-def ask_gemini(question):
+def ask_gemini(question, audio_b64=None, mime_type="audio/webm"):
     key = os.environ.get("GEMINI_API_KEY", "").strip()
     if not key:
         return False, "Server missing GEMINI_API_KEY environment variable.", 500, _get_model()
 
     primary_model = _get_model()
-    ok, reply, status = _call_gemini(question, key, primary_model, timeout=PRIMARY_TIMEOUT)
+    ok, reply, status = _call_gemini(
+        question, key, primary_model, timeout=PRIMARY_TIMEOUT,
+        audio_b64=audio_b64, mime_type=mime_type,
+    )
     if ok:
         return True, reply, 200, primary_model
 
@@ -189,7 +230,10 @@ def ask_gemini(question):
         if fb_model == primary_model:
             continue
         time.sleep(0.4)
-        fb_ok, fb_reply, fb_status = _call_gemini(question, key, fb_model, timeout=25)
+        fb_ok, fb_reply, fb_status = _call_gemini(
+            question, key, fb_model, timeout=25,
+            audio_b64=audio_b64, mime_type=mime_type,
+        )
         if fb_ok:
             reason = "timed out" if status == 504 else "busy"
             return True, f"[{primary_model} {reason}; via {fb_model}]\n{fb_reply}", 200, fb_model

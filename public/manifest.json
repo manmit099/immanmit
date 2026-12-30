@@ -1,0 +1,18 @@
+{
+  "name": "AI Scientific Calculator",
+  "short_name": "AI Calc",
+  "description": "Retro scientific LCD calculator powered by Python and Gemini AI",
+  "start_url": "/",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#262a31",
+  "theme_color": "#262a31",
+  "icons": [
+    {
+      "src": "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 192 192'%3E%3Crect width='192' height='192' rx='36' fill='%23262a31'/%3E%3Crect x='26' y='24' width='140' height='50' rx='8' fill='%23cad7b5' stroke='%23142216' stroke-width='4'/%3E%3Ctext x='152' y='60' text-anchor='end' font-family='monospace' font-size='30' font-weight='700' fill='%23142216'%3E42%3C/text%3E%3Crect x='26' y='90' width='40' height='32' rx='6' fill='%23ffffff'/%3E%3Crect x='76' y='90' width='40' height='32' rx='6' fill='%23ffffff'/%3E%3Crect x='126' y='90' width='40' height='32' rx='6' fill='%232563eb'/%3E%3Crect x='26' y='132' width='90' height='36' rx='6' fill='%23fbbf24'/%3E%3Crect x='126' y='132' width='40' height='36' rx='6' fill='%2310b981'/%3E%3C/svg%3E",
+      "sizes": "192x192",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    }
+  ]
+}

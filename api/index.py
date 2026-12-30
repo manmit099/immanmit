@@ -12,7 +12,10 @@ if _THIS_DIR not in sys.path:
 import ask as ask_mod
 import calculate as calc_mod
 
-_PUBLIC_INDEX = os.path.join(os.path.dirname(_THIS_DIR), "public", "index.html")
+_PUBLIC_DIR = os.path.join(os.path.dirname(_THIS_DIR), "public")
+_PUBLIC_INDEX = os.path.join(_PUBLIC_DIR, "index.html")
+_PUBLIC_MANIFEST = os.path.join(_PUBLIC_DIR, "manifest.json")
+_MAX_POST_BYTES = 4 * 1024 * 1024  # 4 MB for text + short base64 voice clips
 
 
 class handler(BaseHTTPRequestHandler):
@@ -55,13 +58,24 @@ class handler(BaseHTTPRequestHandler):
 
         # Detect POST routes from payload even if a rewrite overwrites the path or query.
         if isinstance(payload, dict):
-            if "question" in payload:
+            if "question" in payload or "audio_base64" in payload:
                 return "ask"
             if "expression" in payload:
                 return "calculate"
         return "home"
 
     def do_GET(self):
+        parsed_path = urllib.parse.urlparse(self.path).path.rstrip("/") or "/"
+        if parsed_path.endswith("/manifest.json") and os.path.isfile(_PUBLIC_MANIFEST):
+            with open(_PUBLIC_MANIFEST, "rb") as fh:
+                data = fh.read()
+            self.send_response(200)
+            self.send_header("Content-Type", "application/manifest+json; charset=utf-8")
+            self.send_header("Content-Length", str(len(data)))
+            self.end_headers()
+            self.wfile.write(data)
+            return
+
         route = self._route_name()
         if route == "ask":
             configured = bool(os.environ.get("GEMINI_API_KEY", "").strip())
@@ -88,7 +102,7 @@ class handler(BaseHTTPRequestHandler):
         self._send_json(404, {"ok": False, "error": "Not found."})
 
     def do_POST(self):
-        payload, err = self._read_json(max_bytes=32768)
+        payload, err = self._read_json(max_bytes=_MAX_POST_BYTES)
         if err:
             self._send_json(*err)
             return
@@ -108,11 +122,37 @@ class handler(BaseHTTPRequestHandler):
             except Exception:
                 self._send_json(
                     400,
-                    {"ok": False, "error": "Math error.\nFor words, press ASK AI\n(or Ctrl+Enter)."},
+                    {"ok": False, "error": "Math error.\nFor words, tap ASK AI."},
                 )
             return
 
         if route == "ask":
+            audio_b64 = str(payload.get("audio_base64", "")).strip()
+            if audio_b64:
+                if len(audio_b64) > ask_mod.MAX_AUDIO_B64_LEN:
+                    self._send_json(400, {"ok": False, "error": "Recording too long. Please keep it under 30s."})
+                    return
+                mime_type = str(payload.get("mime_type", "audio/webm")).strip()
+                ok, text, status, used_model = ask_mod.ask_gemini(
+                    "", audio_b64=audio_b64, mime_type=mime_type
+                )
+                if ok:
+                    heard = ""
+                    answer = text
+                    lines = text.splitlines()
+                    if lines and lines[0].lower().startswith("heard:"):
+                        heard = lines[0][6:].strip()
+                        rest = "\n".join(lines[1:]).strip()
+                        if rest:
+                            answer = rest
+                    self._send_json(
+                        200,
+                        {"ok": True, "answer": answer, "heard": heard, "model": used_model},
+                    )
+                else:
+                    self._send_json(status, {"ok": False, "error": text, "model": used_model})
+                return
+
             question = str(payload.get("question", "")).strip()
             if not question:
                 self._send_json(400, {"ok": False, "error": "Please enter a question."})
