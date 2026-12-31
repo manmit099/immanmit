@@ -47,7 +47,9 @@
     .calculator {
       position: relative;
       width: 100%;
-      min-height: 100dvh;
+      height: 100svh;
+      height: 100dvh;
+      min-height: 540px;
       display: flex;
       flex-direction: column;
       gap: 6px;
@@ -446,12 +448,14 @@
       50% { filter: brightness(1.22); }
     }
 
-    /* Compact spacious 5-column keypad so ASK AI stays visible on mobile */
+    /* Mobile-first responsive 5x7 keypad: fills screen cleanly on any phone */
     .keypad {
+      flex: 1 1 auto;
+      min-height: 0;
       display: grid;
       grid-template-columns: repeat(5, minmax(0, 1fr));
-      grid-auto-rows: minmax(38px, 43px);
-      gap: 4px;
+      grid-template-rows: repeat(7, minmax(38px, 1fr));
+      gap: clamp(4px, 1.3vw, 6px);
       user-select: none;
       -webkit-user-select: none;
     }
@@ -459,13 +463,16 @@
     .key {
       position: relative;
       height: 100%;
-      border-radius: 6px;
+      min-height: 38px;
+      max-height: 68px;
+      padding: 2px 1px;
+      border-radius: 7px;
       border-top: 2px solid rgba(255, 255, 255, 0.45);
       border-left: 1px solid rgba(255, 255, 255, 0.25);
       border-right: 1px solid rgba(0, 0, 0, 0.3);
       border-bottom: 3px solid rgba(0, 0, 0, 0.48);
       font-family: inherit;
-      font-size: clamp(13px, 3.6vw, 15px);
+      font-size: clamp(13px, 3.8vw, 16px);
       font-weight: 700;
       cursor: pointer;
       touch-action: manipulation;
@@ -575,7 +582,7 @@
     /* Punchy amber ASK AI bar */
     .ask-ai {
       width: 100%;
-      height: 44px;
+      height: clamp(44px, 6.5svh, 52px);
       flex-shrink: 0;
       border-radius: 7px;
       border-top: 2px solid #fef08a;
@@ -632,6 +639,7 @@
 
       .calculator {
         max-width: 440px;
+        height: auto;
         min-height: auto;
         border-radius: 18px;
         padding: 16px;
@@ -642,12 +650,14 @@
       }
 
       .keypad {
-        flex: 0;
+        flex: 0 0 auto;
+        grid-template-rows: repeat(7, 50px);
         gap: 7px;
       }
 
       .key {
         height: 50px;
+        min-height: 50px;
       }
 
       .lcd-output {
